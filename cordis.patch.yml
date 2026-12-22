@@ -1,10 +1,12 @@
-# dsh-short-video-studio bundle patch: 把双面插件行插入 web profile roster。
-# 作为 profile bundle layer（dsh.bundle.patch 清单字段）套在 dsh-base 之上；
-# 安装：dsh plugin --profile web add file:<本包路径>
+# dsh-short-video-studio bundle（dsvs 开发版）
 #
-# 行为裸插件按包名：node 半（exports "."）跑在宿主进程（ComfyUI 引擎、
-# /dsh-short-video-studio 路由、Agent 工具），package.json 里的 dsh.client
-# 声明让浏览器半（exports "./client"）以 /plugins/<id>/client.js 载入 Web GUI。
+# 本 fork 把插件的 host 行**全局启用**，与视频制作 agent（@local/dsh-video-agent）
+# 配套修改：
+#   - /dsvs/ 是对话列表首页，要像原来的 /dsh-short-video-studio/ 一样随时可达，
+#     而不是只在某个 video-studio 会话活着时才存在（preset 作用域挂载做不到这点）。
+#   - 因此 preset-video-studio 的 plugins 里不再重复挂载本插件，避免双实例。
+#   - 插件的 26 个工具 / GUIDANCE / 门随 host 行全局生效；若需收窄作用域，
+#     把下面的 disabled 改回 true 并恢复 preset 里的挂载即可。
 - insert:
     - id: short-video-studio
       name: 'dsh-short-video-studio'

@@ -3,7 +3,9 @@ import { markdownToHtml } from './markdown.js'
 (function () {
   'use strict'
 
-  const ROUTE_ROOT = '/dsh-short-video-studio'
+  // 插件路由根。本 fork 把入口改到 /dsvs：/dsvs/ 是对话列表首页，本页挂在 /dsvs/canvas/。
+  // API 与媒体仍按插件根拼（/dsvs/api/…、/dsvs/media），因此这里只取根，不带 /canvas。
+  const ROUTE_ROOT = '/dsvs'
   const TOKEN = window.__DSH_SVS_TOKEN__ || ''
   const params = new URLSearchParams(window.location.search)
   const sessionId = params.get('sessionId') || ''

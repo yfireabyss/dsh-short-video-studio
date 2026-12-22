@@ -1,7 +1,7 @@
 {
   "name": "dsh-short-video-studio",
-  "version": "1.19.0",
-  "description": "基于deepseek harness的短剧/动画画布工作室：画布可挂会话视图页或右侧栏（边看对话边生成，由 canvasHome 配置）+ ComfyUI 生成服务（图片 FLUX / 视频 MiniMax H3 音视频，带声音/参考绑定/原生字幕/fast·balanced·quality 三档）+ Agent 画布工具 + 自带 skill。双面 DSH 插件。",
+  "version": "1.19.0-dsvs.1",
+  "description": "基于deepseek harness的短剧/动画画布工作室：入口改为 /dsvs/（对话列表首页：项目名称/对话名称/相对访问地址），画布页在 /dsvs/canvas/，旧路径 302；生成提交走 job-mcp，不直连 ComfyUI；技能由外部技能目录管理。双面 DSH 插件。",
   "keywords": [
     "dsh",
     "deepseek-harness",

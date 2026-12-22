@@ -198,7 +198,14 @@ if (host && typeof host.mod.validateJsonSchemaValue === 'function') {
   try { pluginApply(hostCtx) } catch (e) { applyErr = e?.stack?.split('\n').slice(0, 3).join(' | ') || String(e) }
   ok('apply() 全程不抛（抛出 = 工具与路由一起消失）', applyErr === '', applyErr)
   ok(`apply() 注册全部 ${tools.length} 个工具`, registered.length === tools.length, `实际 ${registered.length}`)
-  ok('apply() 注册了 prefix 路由（设置页/画布都要它）', routes.length === 1 && routes[0].path === '/dsh-short-video-studio' && routes[0].kind === 'prefix',
+  // 本 fork 有两条 prefix 路由：新入口 /dsvs（首页 + 画布 + API + 媒体）与旧入口
+  // /dsh-short-video-studio（只做 302 重定向，保旧书签）。两条都必须注册上。
+  const byPath = new Map(routes.map((r) => [r.path, r.kind]))
+  ok('apply() 注册了新入口 prefix 路由（首页/画布/API 都要它）',
+    byPath.get('/dsvs') === 'prefix' && routes.length === 2,
+    JSON.stringify(routes.map((r) => r.kind + ':' + r.path)))
+  ok('apply() 注册了旧入口重定向路由（旧书签不 404）',
+    byPath.get('/dsh-short-video-studio') === 'prefix',
     JSON.stringify(routes.map((r) => r.kind + ':' + r.path)))
   ok('apply() 注册顺序：工具 → systemPrompt → 路由（路由必须最后且被执行到）',
     order.indexOf('dsh-short-video-studio: tools') < order.findIndex((l) => String(l).startsWith('systemPrompt.section')) &&

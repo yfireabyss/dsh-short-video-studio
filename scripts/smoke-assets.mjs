@@ -31,7 +31,7 @@ const {
   findAssetByLabel,
 } = await import('../lib/assets.js')
 
-const { copyAssetToCanvas, ROUTE_ROOT, CANVAS_DIR } = _internals
+const { copyAssetToCanvas, ROUTE_ROOT, CANVAS_ROUTE, CANVAS_DIR } = _internals
 
 let passed = 0
 let failed = 0
@@ -69,8 +69,21 @@ const SID = 'session-assets-a'
 const SID2 = 'session-assets-b'
 
 let handler = null
+// 本 fork 注册两条 prefix 路由（新入口 /dsvs + 旧入口重定向）。按 path 分别留 handler，
+// 只取最后一条会让断言全打在重定向路由上（表现为「无 token 应该 403 却拿到 302」）。
+const handlers = new Map()
 const mockCtx = new Proxy({
-  webServer: { register: (route) => { if (route.handler) handler = route.handler; return () => {} } },
+  webServer: {
+    register: (route) => {
+      if (route.handler) {
+        handlers.set(route.path, route.handler)
+        // 主路由（/dsvs）作为默认 handler；旧入口重定向单独可达
+        if (route.path === '/dsvs') handler = route.handler
+        else if (!handler) handler = route.handler
+      }
+      return () => {}
+    },
+  },
   tools: { register: () => () => {}, get: () => undefined, execute: async () => ({}) },
   systemPrompt: { section: () => () => {} },
   workspaceRegistry: {
@@ -81,13 +94,14 @@ const mockCtx = new Proxy({
   effect: (fn) => { try { const d = fn(); return typeof d === 'function' ? d : () => {} } catch { return () => {} } },
 }, { get: (t, p) => (p in t ? t[p] : () => () => {}) })
 
-// API 走 ROUTE_ROOT + '/api'；'/' 是静态 index.html（用来取 token）
+// API 走 ROUTE_ROOT + '/api'；'/canvas' 是画布静态页（用来取 token）。
+// 注意：ROUTE_ROOT 的根路径现在是对话列表首页，不含 token——token 只在画布页注入。
 async function call(method, path, { body, token } = {}) {
   const res = new FakeRes()
   const headers = token ? { 'x-dsh-svs-token': token } : {}
   // /media 不在 /api 前缀下（它的 token 也走 query，不走 header）
-  const base = path === '/'
-    ? ROUTE_ROOT + '/'
+  const base = path === '/canvas'
+    ? CANVAS_ROUTE + '/'
     : path.startsWith('/media') ? ROUTE_ROOT + path : ROUTE_ROOT + '/api' + path
   const url = base + (base.includes('?') ? '&' : '?') + 'sessionId=' + SID + '&workspaceId=ws-assets'
   await handler(makeReq(method, url, body, headers), res)
@@ -111,7 +125,7 @@ try {
   ok('apply() 注册了 HTTP 路由', typeof handler === 'function')
 
   // 取 token：静态路由不带鉴权，index.html 里注入的就是运行期 token
-  const page = await call('GET', '/')
+  const page = await call('GET', '/canvas')
   const token = (page.body.toString('utf8').match(/__DSH_SVS_TOKEN__ = "([^"]+)"/) || [])[1]
   ok('从 studio/index.html 取到 token（也顺带验证了 token 注入）', Boolean(token))
 
