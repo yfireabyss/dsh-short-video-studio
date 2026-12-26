@@ -444,6 +444,16 @@
         "field": "frame_count"
       },
       "default": 0
+    },
+    "ref_videos": {
+      "inject": "video",
+      "via": "node",
+      "node": "LoadVideo",
+      "to": {
+        "node": "5",
+        "field": "ref_videos.ref_video_${i}"
+      },
+      "max": 3
     }
   },
   "modes": {
