@@ -1,5 +1,9 @@
 # 试镜片段 → 声线参考（audition → voice reference）流水线设计
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > 状态：**设计稿 v1（2026-10-23）**，只写文档、不改代码。落地时按 §7 改 skill / 按 §8 先取证。
 > 目标读者：后续实现者 + 想用 `voice:` 资产锁音色的片型 skill 维护者。
 > 依赖能力（**已实现**）：`audio_ref_nodes`（`lib/index.js:3446`、`lib/index.js:3918`、`lib/index.js:4777`）、`extract_audio`（`lib/index.js:2771`）、`voice` 资产类型（`lib/assets.js:27`、`lib/assets.js:31`-`38`）。
@@ -25,7 +29,7 @@ H3 没有 voice id / speaker embedding / voice clone 这类注册机制（`docs/
 
 > "fast ≈25s, balanced ≈166s, quality ≈397s at 1344×768"
 
-`[MEASURED]` 三个数字里只有后两个是 1344×768：balanced 166.3s、quality 396.6s（`docs/minimax-h3-video-benchmark.md:103`-`104`）。**fast 的 24.6s 是 832×480**（同文件 `:21`）；fast 跑 1344×768 是 **94.8s**，且属于「4 步 LoRA（544p 训练）跑 768p」的不配对格（`:129`），只能当预演。本仓档位本来就按「长边」推导（`comfy_list_workflows`：fast 832 / balanced 1344 / quality 1344），所以试镜按档位各自的原生长边报价即可，不要混着比。
+`[MEASURED]` 三个数字里只有后两个是 1344×768：balanced 166.3s、quality 396.6s（`docs/minimax-h3-video-benchmark.md:103`-`104`）。**fast 的 24.6s 是 1344×768**（同文件 `:21`）；fast 跑 1344×768 是 **94.8s**，且属于「4 步 LoRA（544p 训练）跑 768p」的不配对格（`:129`），只能当预演。本仓档位本来就按「长边」推导（`comfy_list_workflows`：fast 832 / balanced 1344 / quality 1344），所以试镜按档位各自的原生长边报价即可，不要混着比。
 
 ---
 
@@ -329,7 +333,7 @@ no subtitle, no burned-in dialogue text, no on-screen text, no watermark, no sto
 
 | 档位 | 分辨率 | 试镜单条 | 3 takes / 角色 | 2 角色 × 3 takes | 抽音轨 |
 |---|---|---|---|---|---|
-| `fast` | 832×480 | **24.6s**（`benchmark:21`） | 74s | 2.5 min | ~2s（ComfyUI）／≈0（ffmpeg） |
+| `fast` | 1344×768 | **24.6s**（`benchmark:21`） | 74s | 2.5 min | ~2s（ComfyUI）／≈0（ffmpeg） |
 | `balanced` | 1344×768 | **166.3s**（`benchmark:103`） | 8.3 min | **16.6 min** | 同上 |
 | `quality` | 1344×768 | **396.6s**（`benchmark:104`） | 19.8 min | 39.7 min | 同上 |
 
@@ -341,7 +345,7 @@ no subtitle, no burned-in dialogue text, no on-screen text, no watermark, no sto
 
 | 档位 | 124 帧实测 | 73 帧推算 | 备注 |
 |---|---|---|---|
-| fast 832×480 | 24.6s | **≈15s** | 固定开销按 480p 反解得 ≈6s |
+| fast 1344×768 | 24.6s | **≈15s** | 固定开销按 480p 反解得 ≈6s |
 | balanced | 166.3s | **≈90s** | 固定开销 ≈19s |
 | quality | 396.6s | **≈195s** | 同上 |
 

@@ -17,19 +17,19 @@
   "assets": {
     "unet": {
       "kind": "checkpoint",
-      "default": "flux2_dev_fp8mixed.safetensors",
+      "default": "qwen_image_2.1_int8_convrot.safetensors",
       "env": "DSH_SVS_FLUX_MODEL",
       "label": "FLUX UNet"
     },
     "clip": {
       "kind": "clip",
-      "default": "mistral_3_small_flux2_bf16.safetensors",
+      "default": "qwen3vl_8b_int8_convrot.safetensors",
       "env": "DSH_SVS_FLUX_CLIP",
       "label": "FLUX CLIP"
     },
     "vae": {
       "kind": "vae",
-      "default": "flux2-vae.safetensors",
+      "default": "qwen_image_2.1_vae_bf16.safetensors",
       "env": "DSH_SVS_FLUX_VAE",
       "label": "FLUX VAE"
     }
@@ -46,7 +46,8 @@
       "class_type": "CLIPLoader",
       "inputs": {
         "clip_name": "$assets.clip",
-        "type": "flux2"
+        "type": "qwen_image",
+        "device": "default"
       }
     },
     "3": {
@@ -56,99 +57,58 @@
       }
     },
     "4": {
-      "class_type": "ModelSamplingFlux",
+      "class_type": "TextEncodeQwenImage21",
       "inputs": {
-        "model": [
-          "$model",
-          0
-        ],
-        "max_shift": 1.15,
-        "base_shift": 0.5,
-        "width": null,
-        "height": null
-      }
-    },
-    "5": {
-      "class_type": "CLIPTextEncode",
-      "inputs": {
-        "text": null,
         "clip": [
           "2",
           0
-        ]
+        ],
+        "prompt": "",
+        "negative_prompt": "",
+        "resolution": 1024,
+        "images": {}
       }
     },
-    "6": {
-      "class_type": "EmptyFlux2LatentImage",
+    "5": {
+      "class_type": "EmptyLatentImage",
       "inputs": {
         "width": null,
         "height": null,
         "batch_size": 1
       }
     },
-    "7": {
-      "class_type": "Flux2Scheduler",
+    "6": {
+      "class_type": "KSampler",
       "inputs": {
+        "seed": null,
         "steps": null,
-        "width": null,
-        "height": null
-      }
-    },
-    "8": {
-      "class_type": "RandomNoise",
-      "inputs": {
-        "noise_seed": null
-      }
-    },
-    "9": {
-      "class_type": "BasicGuider",
-      "inputs": {
+        "cfg": 1,
+        "sampler_name": "euler",
+        "scheduler": "simple",
+        "denoise": 1,
         "model": [
+          "$model",
+          0
+        ],
+        "positive": [
           "4",
           0
         ],
-        "conditioning": [
-          "5b",
-          0
-        ]
-      }
-    },
-    "10": {
-      "class_type": "KSamplerSelect",
-      "inputs": {
-        "sampler_name": "euler"
-      }
-    },
-    "11": {
-      "class_type": "SamplerCustomAdvanced",
-      "inputs": {
-        "noise": [
-          "8",
-          0
-        ],
-        "guider": [
-          "9",
-          0
-        ],
-        "sampler": [
-          "10",
-          0
-        ],
-        "sigmas": [
-          "7",
-          0
+        "negative": [
+          "4",
+          1
         ],
         "latent_image": [
-          "6",
+          "5",
           0
         ]
       }
     },
-    "12": {
+    "7": {
       "class_type": "VAEDecode",
       "inputs": {
         "samples": [
-          "11",
+          "6",
           0
         ],
         "vae": [
@@ -157,24 +117,14 @@
         ]
       }
     },
-    "13": {
+    "8": {
       "class_type": "SaveImage",
       "inputs": {
         "images": [
-          "12",
+          "7",
           0
         ],
         "filename_prefix": null
-      }
-    },
-    "5b": {
-      "class_type": "FluxGuidance",
-      "inputs": {
-        "conditioning": [
-          "5",
-          0
-        ],
-        "guidance": null
       }
     }
   },
@@ -182,69 +132,42 @@
     "prompt": {
       "inject": "scalar",
       "to": {
-        "node": "5",
-        "field": "text"
+        "node": "4",
+        "field": "prompt"
       }
     },
     "width": {
       "inject": "scalar",
-      "to": [
-        {
-          "node": "4",
-          "field": "width"
-        },
-        {
-          "node": "6",
-          "field": "width"
-        },
-        {
-          "node": "7",
-          "field": "width"
-        }
-      ]
+      "to": {
+        "node": "5",
+        "field": "width"
+      }
     },
     "height": {
       "inject": "scalar",
-      "to": [
-        {
-          "node": "4",
-          "field": "height"
-        },
-        {
-          "node": "6",
-          "field": "height"
-        },
-        {
-          "node": "7",
-          "field": "height"
-        }
-      ]
+      "to": {
+        "node": "5",
+        "field": "height"
+      }
     },
     "seed": {
       "inject": "scalar",
       "to": {
-        "node": "8",
-        "field": "noise_seed"
+        "node": "6",
+        "field": "seed"
       }
     },
     "steps": {
       "inject": "scalar",
       "to": {
-        "node": "7",
+        "node": "6",
         "field": "steps"
-      }
-    },
-    "guidance": {
-      "inject": "scalar",
-      "to": {
-        "node": "5b",
-        "field": "guidance"
       }
     },
     "prefix": {
       "inject": "scalar",
       "to": {
-        "node": "13",
+        "node": "8",
         "field": "filename_prefix"
       }
     }

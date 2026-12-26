@@ -82,9 +82,10 @@
           "3",
           0
         ],
-        "prompt": null,
+        "prompt": "",
         "negative_prompt": "",
-        "resolution": 1056
+        "resolution": 1056,
+        "images": {}
       }
     },
     "6": {

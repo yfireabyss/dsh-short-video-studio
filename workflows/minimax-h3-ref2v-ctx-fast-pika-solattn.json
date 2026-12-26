@@ -8,7 +8,7 @@
   ],
   "runner": "comfyui",
   "displayName": "MiniMax H3 参考视频·链式续接（Pika 4 步 · fast）",
-  "description": "Pika 适配器的 4 步 fast 变体（832 长边 / lcm + 自拟 4 值 sigma）。注意：Pika 官方只有 6 步 7 值 schedule，4 步是自拟 schedule，属实验清单，质量待评。",
+  "description": "Pika 适配器的 4 步 fast 变体（1344 长边 / lcm + 自拟 4 值 sigma）。注意：Pika 官方只有 6 步 7 值 schedule，4 步是自拟 schedule，属实验清单，质量待评。",
   "output": {
     "mediaType": "video",
     "hasAudio": true
@@ -17,13 +17,13 @@
   "assets": {
     "unet": {
       "kind": "checkpoint",
-      "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "default": "minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
       "env": "DSH_SVS_H3_MODEL_REF",
       "label": "H3 参考 UNet"
     },
     "clip": {
       "kind": "clip",
-      "default": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "default": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_CLIP",
       "label": "H3 CLIP"
     },
@@ -388,7 +388,7 @@
   "modes": {
     "fast": {
       "steps": 4,
-      "longSide": 832,
+      "longSide": 1344,
       "loras": [
         {
           "asset": "lora_pika",
@@ -402,8 +402,8 @@
     "snap": 32,
     "default": {
       "fast": [
-        832,
-        480
+        1344,
+        768
       ]
     }
   },

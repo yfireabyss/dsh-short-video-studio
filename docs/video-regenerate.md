@@ -1,5 +1,7 @@
 # 视频重生成（video.regenerate）：把 768p 片段在目标分辨率上重画
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
 > 状态：**已实现 · 首版**（2026-11-07）· balanced 渲染自动存 draft latent，`handoff='auto'` 已接线（§9.5）
 > 能力 `video.regenerate` · 工具 `video_regenerate(video_node, prompt?, target?, start_sigma?, steps?, tier?, seed?)`
 > 清单 `open-h3-regenerate-2k`（`priority: -30`，不做隐式默认）

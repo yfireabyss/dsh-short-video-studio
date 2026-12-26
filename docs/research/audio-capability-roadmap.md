@@ -1,5 +1,9 @@
 # 声音能力路线：声线生成 + BGM + 试镜过渡
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > 状态：**P0 + P1 已实现（2026-10-23）**，P2（TTS 实测）待做 · 调研汇总 v1
 > 三份底层报告：
 > - [`voice-generation-models.md`](voice-generation-models.md)（18 个 TTS/克隆候选，许可与集成）
@@ -171,7 +175,7 @@
 
 | 档位 | 试镜耗时（5.17s / 124 帧） | 建议 |
 |---|---|---|
-| fast | ~25s（832×480） | 只试口型/构图 |
+| fast | ~25s（1344×768） | 只试口型/构图 |
 | **balanced** | **166s**（1344×768） | **默认**：音质与成本平衡 |
 | quality | 397s | 定稿角色再抽 1 条 |
 
@@ -263,7 +267,7 @@ BGM ────────► audio.music（Music 3 / ACE-Step）──► 独
 | STEP 7 对白镜传 `audio_ref_nodes` + `<Audio N>` 声明要求 | 同上 |
 | 试镜镜头的 H3 结构规范（禁环境音/配乐、不写 `<Audio N>`、单人单句） | `skills/h3-prompt-writing/references/studio-mapping.md` §6 |
 
-**实测**：试镜 prompt（fast 832×480）45.4s、124 帧、0 warning；`extract_audio` 2–3s 产出画布 audio 节点；画布最终 4 个节点（角色卡 / 试镜视频 / 提示词库 / 声线样本）齐全。
+**实测**：试镜 prompt（fast 1344×768）45.4s、124 帧、0 warning；`extract_audio` 2–3s 产出画布 audio 节点；画布最终 4 个节点（角色卡 / 试镜视频 / 提示词库 / 声线样本）齐全。
 
 ### 边界（未做）
 

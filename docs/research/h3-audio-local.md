@@ -1,5 +1,9 @@
 # MiniMax H3 音频 / 声音一致性 —— 本地仓证据笔记
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > 调研对象：`/Users/seiue/Workspace/short-video/dsh-short-video-studio`（下称"本仓"）+
 > 已安装 skill `/Users/seiue/.dsh/skills/h3-prompt-writing`（下称"skill"）。
 > 只读调研，未修改任何既有文件（本文件为新增）。
@@ -283,7 +287,7 @@ export function chainGraphMismatch(prevParams, graphSize) {
 }
 ```
 
-**理由**（`:2427-2429` 注释 + `docs/shot-chain-continuity.md:290-295`）：`MiniMaxH3MotionContextSaveLatent` 读的是 node 10（首遍采样器输出），两阶段放大在其后 ⇒ **链上流动的是首遍 latent，不能缩放**；因此**交付尺寸可以不同**（`-ctx-quality` 1344×768 可以接 `-ctx-quality-2k` 2688×1536），但首遍不同（fast 832×480 ↔ quality 1344×768）**拒跑**。
+**理由**（`:2427-2429` 注释 + `docs/shot-chain-continuity.md:290-295`）：`MiniMaxH3MotionContextSaveLatent` 读的是 node 10（首遍采样器输出），两阶段放大在其后 ⇒ **链上流动的是首遍 latent，不能缩放**；因此**交付尺寸可以不同**（`-ctx-quality` 1344×768 可以接 `-ctx-quality-2k` 2688×1536），但首遍不同（fast 1344×768 ↔ quality 1344×768）**拒跑**。
 
 另一条硬约束（`[CODE]` `lib/index.js:2420-2426`）：**上一镜必须是链式实现渲染的**，否则报"上一镜没有链式序号"：
 
@@ -324,8 +328,8 @@ export function chainGraphMismatch(prevParams, graphSize) {
 
 | 档位实现 | 加速件 | 分辨率 | 帧数 | 画面 MAD 续接→对照 | 音频相关 1s | 包络相关 | 响度台阶 |
 |---|---|---|---|---|---|---|---|
-| `…ctx-fast` | 4 步蒸馏 | 832×480 | 124/136/136 | **7.016** → 67.559 | **0.391** → 0.060 | −0.216 → −0.142 | **+0.69** → −19.83 dB |
-| `…ctx-balanced` | 8 步 768p | 1344×768 | 124/136/136 | **2.631** → 32.350 | **0.534** → 0.017 | +0.134 → −0.091 | **−0.77** → −8.78 dB |
+| `…ctx-fast` | 4 步蒸馏 | 1344×768 | 124/136/136 | **7.016** → 67.559 | **0.391** → 0.060 | −0.216 → −0.142 | **+0.69** → −19.83 dB |
+| `…ctx-balanced` | 无 turbo 12 步 | 1344×768 | 124/136/136 | **2.631** → 32.350 | **0.534** → 0.017 | +0.134 → −0.091 | **−0.77** → −8.78 dB |
 | `…ctx-balanced-pdd` | PDD nfe=8 | 1344×768 | 124/136/136 | **3.436** → 51.176 | **0.305** → 0.065 | **+0.827** → −0.293 | **−0.26** → −14.62 dB |
 | `…ctx-quality` | 无（20 步） | 1344×768 | 124/136/**141** | **2.605** → 35.546 | **0.552** → 0.096 | −0.097 → −0.267 | **+0.09** → −24.04 dB |
 

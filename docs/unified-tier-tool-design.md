@@ -1,5 +1,7 @@
 # 统一档位与工具面：图片/视频一体化（设计定稿 v1.0）
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
 > 状态：**已拍板，待实施**（P0 完成）
 > 关联：[`docs/tier-strategy-design.md`](tier-strategy-design.md)（三层模型原稿）、[`docs/workflow-contract.md`](workflow-contract.md)、[`docs/ARCHITECTURE.md`](ARCHITECTURE.md)
 

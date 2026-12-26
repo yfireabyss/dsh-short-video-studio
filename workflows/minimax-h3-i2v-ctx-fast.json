@@ -17,19 +17,19 @@
   "assets": {
     "unet": {
       "kind": "checkpoint",
-      "default": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "default": "minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
       "env": "DSH_SVS_H3_MODEL_FL",
       "label": "H3 FL2VA UNet"
     },
     "clip": {
       "kind": "clip",
-      "default": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "default": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_CLIP",
       "label": "H3 CLIP"
     },
     "vae": {
       "kind": "vae",
-      "default": "minimax_h3_video_vae_fp16.safetensors",
+      "default": "minimax_h3_video_vae_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_VAE",
       "label": "H3 视频 VAE（int8_convrot 为可选加速件，经配置/assetOverrides 切换）"
     },
@@ -407,8 +407,8 @@
   },
   "modes": {
     "fast": {
-      "steps": 4,
-      "longSide": 832,
+      "steps": 8,
+      "longSide": 1344,
       "loras": [
         {
           "asset": "fast_lora",
@@ -422,8 +422,8 @@
     "snap": 32,
     "default": {
       "fast": [
-        832,
-        480
+        1344,
+        768
       ],
       "quality": [
         1344,
@@ -454,7 +454,7 @@
     "MiniMaxH3MotionContextSaveLatent",
     "MiniMaxH3MotionContextTrim"
   ],
-  "note": "i2v 链式续接 · 4 步 LoRA · 长边 832 · 继承上一镜尾部（采样多 22 帧后裁掉）· 实测：首帧锚点被 head 取代、末帧锚点保留",
+  "note": "i2v 链式续接 · 4 步 LoRA · 长边 1344 · 继承上一镜尾部（采样多 22 帧后裁掉）· 实测：首帧锚点被 head 取代、末帧锚点保留",
   "group": "minimax-h3-i2v-ctx",
   "tier": "fast",
   "estSeconds": 28,

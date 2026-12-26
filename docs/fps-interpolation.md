@@ -1,5 +1,7 @@
 # 视频补帧（fps）：技术方案讨论
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
 > 目标（2026-10-26 与用户确认）：**A. 平台交付帧率（30/60fps）** + **B. 观感更顺（48fps）**。
 > 本文只讨论方案与落点，不含实现；细节取证见
 > [`research/fps-interp/landscape.md`](research/fps-interp/landscape.md)（外部资料）、

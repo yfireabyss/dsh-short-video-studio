@@ -1,5 +1,7 @@
 # 两阶段潜空间放大（hires）：提升 H3 成片分辨率
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
 > 状态：**已实现**（清单 `minimax-h3-ref2v-hires` / `minimax-h3-i2v-hires`）
 > 契约：`docs/tier-strategy-design.md` §2（档位受控三档）· `docs/workflow-contract.md` §4（清单字段）
 > 相关：`docs/minimax-h3-video-benchmark.md`（实测表）· `docs/minimax-h3-acceleration-lora.md`（加速件）

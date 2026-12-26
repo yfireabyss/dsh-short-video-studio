@@ -1,5 +1,7 @@
 # 工作流契约设计：可替换任意模型 / 任意 ComfyUI 工作流
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
 > 目标：让 `dsh-short-video-studio` 从「硬编码 FLUX 图片 + MiniMax H3 视频」演进为
 > **一个通用 ComfyUI 工作流执行器 + 注册表**。新增模型 / 换工作流 = 增删一份 JSON 清单，
 > 不再改 JS、不再改工具描述、不再改 systemPrompt、不再改 skill。

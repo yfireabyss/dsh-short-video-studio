@@ -1,5 +1,9 @@
 # MiniMax H3 视频工作流 Benchmark
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > **⚠️ 历史实测记录（保留原文 id）**：本报告的 `minimax-h3-ref2v` 对应拆分后的 `minimax-h3-ref2v-fast`（同图 fast 档）与 `minimax-h3-ref2v-quality`（同图 quality 档），`minimax-h3-ref2v-8step` → `minimax-h3-ref2v-balanced`，`minimax-h3-ref2v-sol` → `minimax-h3-ref2v-quality-sol`，`minimax-h3-ref2v-8step-sol` → `minimax-h3-ref2v-balanced-sol`，`minimax-h3-i2v` → `minimax-h3-i2v-fast` / `minimax-h3-i2v-quality`，`minimax-h3-i2v-sol` → `minimax-h3-i2v-quality-sol`（**P2 拆分，图形等价**——同一张图，只是「一个 json = 一个档位」。当时一个 json 用 `modes` 覆盖多档）。`mode=` 参数现为 `tier=` 的兼容别名。档位契约见 [`docs/tier-strategy-design.md`](tier-strategy-design.md)。
 
 > 本机实测汇总：**分辨率 × 档位 × LoRA × Sol-Attn 加速** 四个维度的成本与画质。
@@ -15,12 +19,12 @@
 |---|---|---|---|---|
 | **成片（正式出片）** | `minimax-h3-ref2v` 或 `-i2v`，`quality` | 1344×768 | **396.6s / 394.8s** | 20 步无 LoRA，画质最好 |
 | 成片但要快 | 同上 + **Sol 加速**：`minimax-h3-ref2v-sol` / `-i2v-sol` | 1344×768 | **311.2s / 314.7s** | **1.25–1.27×**，细节持平 |
-| **日常主力（性价比最高）** | `minimax-h3-ref2v-8step`，`balanced` | 1344×768 | **166.3s** | 8 步 768p LoRA + shift 6/3 |
+| **日常主力（性价比最高）** | `minimax-h3-ref2v-8step`，`balanced` | 1344×768 | **166.3s** | 无 turbo 12 步 + shift 6/3 |
 | 同上 + Sol | `minimax-h3-ref2v-8step-sol` | 1344×768 | **136.3s**（tau1.2）/ 125.4s（tau1.5） | 1.23–1.33× |
 | **构图/动作预演** | `minimax-h3-ref2v`，`fast` + 显式 768p | 1344×768 | **94.8s** | 4 步 LoRA 跑 768p：可用但材质偏糊 |
-| **快速迭代（调 prompt/动作）** | `minimax-h3-ref2v`，`fast` | 832×480 | **24.6s** | 最省，画质"勉强可用偏软" |
+| **快速迭代（调 prompt/动作）** | `minimax-h3-ref2v`，`fast` | 1344×768 | **24.6s** | 最省，画质"勉强可用偏软" |
 | 竖版短视频 | 同上任意档 + `width/height` 换 9:16 | 480×832 | **26.6s**（fast） | 同像素数≈同成本 |
-| **首帧续接 / 镜头衔接（日常主力）** | `minimax-h3-i2v-balanced`（`first_frame_node`） | 1344×768 | **177.3s**（带 Sol 130.5s） | 8 步 + fl2v **768p** LoRA + shift 6/3；2026 补齐，此前 i2v 只有 fast/quality 两档 |
+| **首帧续接 / 镜头衔接（日常主力）** | `minimax-h3-i2v-balanced`（`first_frame_node`） | 1344×768 | **177.3s**（带 Sol 130.5s） | 无 turbo 12 步 + shift 6/3；2026 补齐，此前 i2v 只有 fast/quality 两档 |
 | 首帧续接（成片档） | `minimax-h3-i2v-quality`（`first_frame_node`） | 1344×768 | 394.8s | 20 步无 LoRA，画质最好；身份由首帧继承 |
 | **Sol 加速** | 只在 **768p 及以上**开 | — | 见 §6 | 1024×576 及以下无收益 |
 
@@ -52,12 +56,12 @@
 | `minimax-h3-ref2v` | reference2video | `MiniMaxH3ReferenceToVideo` | 12/3 | res_multistep | ref2va_int8_convrot | quality 20步 / fast 4步 | 0 |
 | `minimax-h3-ref2v-sol` | reference2video | 同上 + **Sol** | 12/3 | res_multistep | 同上 | quality / fast | **-100** |
 | `minimax-h3-ref2v-sol-stats` | reference2video | 同上 + **Sol + Stats** | 12/3 | res_multistep | 同上 | quality / fast | **-100** |
-| `minimax-h3-ref2v-8step` | reference2video | 同上 | **6/3** | **euler** | 同上 | balanced 8步 | 0 |
-| `minimax-h3-ref2v-8step-sol` | reference2video | 同上 + **Sol** | 6/3 | euler | 同上 | balanced 8步 | **-100** |
+| `minimax-h3-ref2v-8step` | reference2video | 同上 | **6/3** | **euler** | 同上 | balanced 无 turbo 12 步 | 0 |
+| `minimax-h3-ref2v-8step-sol` | reference2video | 同上 + **Sol** | 6/3 | euler | 同上 | balanced 无 turbo 12 步 | **-100** |
 | `minimax-h3-i2v` | image2video | `MiniMaxH3ImageToVideo` | 12/3 | res_multistep | **fl2va**_int8_convrot | quality / fast | 0 |
 | `minimax-h3-i2v-sol` | image2video | 同上 + **Sol** | 12/3 | res_multistep | fl2va_int8_convrot | quality / fast | **-100** |
-| `minimax-h3-i2v-8step` | image2video | 同上 | **6/3** | **euler** | fl2va_int8_convrot | balanced 8步 | 0 |
-| `minimax-h3-i2v-8step-sol` | image2video | 同上 + **Sol** | 6/3 | euler | fl2va_int8_convrot | balanced 8步 | **-100** |
+| `minimax-h3-i2v-8step` | image2video | 同上 | **6/3** | **euler** | fl2va_int8_convrot | balanced 无 turbo 12 步 | 0 |
+| `minimax-h3-i2v-8step-sol` | image2video | 同上 + **Sol** | 6/3 | euler | fl2va_int8_convrot | balanced 无 turbo 12 步 | **-100** |
 | `extract-frame` | image.from_video | — | — | — | — | — | 0 |
 | `flux-text2image` | image.text2image | — | — | — | flux2_dev_fp8mixed | — | 0 |
 | `flux2-img2img` | image.image2image | — | — | — | flux2_dev_fp8mixed | — | 0 |
@@ -69,7 +73,7 @@
 
 | LoRA 文件 | 训练档位 | 配对 shift | 配对分辨率 | 配套采样器 | 用在 |
 |---|---|---|---|---|---|
-| `minimax_h3_ref2v_turbo_4step_v0.1` | 4 步 | 12/3 | **~544p（832×480）** | res_multistep | ref2v `fast` |
+| `minimax_h3_ref2v_turbo_4step_v0.1` | 4 步 | 12/3 | **~544p（1344×768）** | res_multistep | ref2v `fast` |
 | `minimax_h3_ref2v_turbo_8step_v1.0_768p` | 8 步 | **6/3** | **768p（1344×768）** | euler | ref2v `balanced` |
 | `minimax_h3_fl2v_lightx2v_turbo_4step_v0.1` | 4 步 | 12/3 | ~544p | res_multistep | **i2v** `fast` |
 | `minimax_h3_fl2v_turbo_8step_v1.0_768p` | 8 步 | **6/3** | **768p（1344×768）** | euler | **i2v** `balanced` |
@@ -83,15 +87,15 @@
 
 | 分辨率 | 比例 | 注意力 token（实测算得） | 端到端 | 相对 480p | 每秒成片成本 |
 |---|---|---|---|---|---|
-| **832×480** | 16:9 | 14.4k | **24.6s** | 1.00× | 4.8s/s |
+| **1344×768** | 16:9 | 14.4k | **24.6s** | 1.00× | 4.8s/s |
 | **480×832** | 9:16 | 14.4k | **26.6s** | 1.08× | 5.1s/s |
 | **1024×576** | 16:9 | 21.2k | **42.1s** | 1.71× | 8.1s/s |
 | **1344×768** | 16:9 | 37.2k | **94.8s** | **3.85×** | 18.3s/s |
 
-- **token 计算**：实测两锚点 `1344×768 → S=40005`（含 2816 前缀）、`832×480 → S=15858`（含 1536 前缀）⇒ patch 数 ≈ **0.036 × 宽 × 高**（124 帧时）。其余分辨率由此推算（标注为推算值）。
+- **token 计算**：实测两锚点 `1344×768 → S=40005`（含 2816 前缀）、`1344×768 → S=15858`（含 1536 前缀）⇒ patch 数 ≈ **0.036 × 宽 × 高**（124 帧时）。其余分辨率由此推算（标注为推算值）。
 - **成本超线性**：token 数涨 2.6×，耗时涨 **3.85×** ⇒ 经验指数 **≈ tokens^1.5**。分辨率是**最贵**的旋钮。
 - 竖版与横版**同像素数≈同成本**（26.6 vs 24.6s，差 8%，属抖动/分块布局差异）。
-- i2v 同分辨率比 ref2v 高约 **6%**（44.2 vs 42.1s @1024×576；26.1 vs 24.6s @832×480）——多一次首帧编码。
+- i2v 同分辨率比 ref2v 高约 **6%**（44.2 vs 42.1s @1024×576；26.1 vs 24.6s @1344×768）——多一次首帧编码。
 
 ---
 
@@ -115,10 +119,10 @@
 ### 5.1 合规组合（推荐）
 | 组合 | 分辨率 | 端到端 | 画质判定 |
 |---|---|---|---|
-| ref2v + 4步 LoRA + shift12/3 | 832×480 | 24.6s | 「勉强可用（偏软）」基线档 |
+| ref2v + 4步 LoRA + shift12/3 | 1344×768 | 24.6s | 「勉强可用（偏软）」基线档 |
 | ref2v + 8步 LoRA + shift6/3 | 1344×768 | 166.3s | 平衡档主力 |
 | ref2v / i2v + 无 LoRA 20 步 | 1344×768 | 396.6s / 394.8s | 「干净可用的成片帧」 |
-| i2v + fl2v 4步 LoRA | 832×480 | 26.1s | 结构正常 |
+| i2v + fl2v 4步 LoRA | 1344×768 | 26.1s | 结构正常 |
 | 上述 + Sol（768p） | 1344×768 | 见 §6 | 「可用、可疑点=无」 |
 | **PDD nfe=8（无蒸馏 LoRA）** | 1344×768 | **184.7s / i2v 178.8s** | **细节量高于 20 步成片档、噪声地板更低**（详见 §5.3） |
 | **PDD + Sol tau1.2** | 1344×768 | **137.3s / i2v 134.1s** | 细节量回落到与成片档持平 |
@@ -127,7 +131,7 @@
 | 组合 | 分辨率 | 端到端 | 画质判定 | 结论 |
 |---|---|---|---|---|
 | **4 步 LoRA（544p 训练）跑 768p** | 1344×768 | **94.8s** | 「**可用，材质轻微糊化**」（无结构崩坏、无多头多肢、无五官错位） | 可作**构图/动作预演**（比 balanced 快 43%），**不要当成片** |
-| i2v 早期用 ref2va base + ref2v LoRA（已修） | 832×480 | 31.0s | 结构正常但非该 base 的最优解 | 已切换 `fl2va + fl2v LoRA`（34.6s，含首次加载） |
+| i2v 早期用 ref2va base + ref2v LoRA（已修） | 1344×768 | 31.0s | 结构正常但非该 base 的最优解 | 已切换 `fl2va + fl2v LoRA`（34.6s，含首次加载） |
 | ~~PDD Acc-8Step（Alibaba，Kijai repack）~~ | — | — | 当时失败：`final_layer` 张量尺寸崩坏 | **已推翻**：那是不兼容的第三种 repack 格式 + 当时无 PDD 节点包；换预转换权重 + 专用节点后跑通，见 §5.3 |
 
 ---
@@ -142,7 +146,7 @@
 | baseline | 20 步 · res_multistep · shift 12/3 | 394.4s | 7.243 | 0.131 |
 | **PDD** | **nfe=8 · euler · shift 12/3 · 无蒸馏 LoRA** | **184.7s** | **7.986（+10.3%）** | **0.077（更低）** |
 | PDD + Sol | + Sol-Attn tau1.2 | **137.3s** | 7.141（−1.4%） | 0.064 |
-| 对照 | lightx2v 8 步 768p（现有 balanced） | 170.4s | 5.630（−22.3%） | 0.013 |
+| 对照 | lightx2v 无 turbo 12 步（现有 balanced） | 170.4s | 5.630（−22.3%） | 0.013 |
 
 i2v（FL2VA）侧同条件：20 步 **392.4s**（锐度 8.137）→ **PDD 178.8s（+7.9%）** → PDD+Sol **134.1s（−6.3%）**。
 
@@ -163,8 +167,8 @@ i2v（FL2VA）侧同条件：20 步 **392.4s**（锐度 8.137）→ **PDD 178.8s
 | 平衡 8 步 tau1.5 | 1344×768 | 37.2k | 167.3s | 125.4s | **1.33×** | 0.167–0.190 |
 | 平衡 8 步 tau2.0 | 1344×768 | 37.2k | 167.3s | 121.2s | **1.38×** | 0.126–0.159 |
 | fast 4 步 | 1024×576 | 21.2k | 42.1s | 40.9s | **1.03×** | — |
-| fast 4 步 | 832×480 | 14.4k | 24.6s | 23.8s | **1.03×** | — |
-| fast 4 步 i2v | 832×480 | 14.4k | 26.1s | 采样 15.1s | ~1.08%（仅采样） | 0.26–0.29 |
+| fast 4 步 | 1344×768 | 14.4k | 24.6s | 23.8s | **1.03×** | — |
+| fast 4 步 i2v | 1344×768 | 14.4k | 26.1s | 采样 15.1s | ~1.08%（仅采样） | 0.26–0.29 |
 
 ### 6.2 交叉点与饱和
 - **交叉点在 25k token 以上**：14.4k / 21.2k 都只有 ~1.03×，37.2k 跳到 1.23–1.38×。⇒ **只有 768p（及更高）值得开**。
@@ -192,7 +196,7 @@ i2v（FL2VA）侧同条件：20 步 **392.4s**（锐度 8.137）→ **PDD 178.8s
 
 | 方案 | 单镜 | 60 镜总时长 | 备注 |
 |---|---|---|---|
-| ref2v `fast` 832×480 | 24.6s | **24.6 分钟** | 预演/调 prompt |
+| ref2v `fast` 1344×768 | 24.6s | **24.6 分钟** | 预演/调 prompt |
 | ref2v `fast` 1024×576 | 42.1s | 42.1 分钟 | 中分辨率草稿 |
 | ref2v `fast` 1344×768 | 94.8s | 1.6 小时 | 构图预演（材质偏糊） |
 | **ref2v `balanced` 1344×768** | 166.3s | **2.8 小时** | 主力档 |

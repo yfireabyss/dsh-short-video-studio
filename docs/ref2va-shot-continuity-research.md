@@ -1,5 +1,9 @@
 # Ref2VA 镜头续接方案研究：Motion Context / Add Guide / 混合 checkpoint
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > **本文性质**：技术选型与可行性研究文档，**不是插件契约的一部分**。
 > 插件本体保持模型无关——本文出现的模型名、节点名、包名**不得**写进 skill 流程、prompt 模板或工具契约；
 > 落地形态一律是「新增 workflow JSON 清单」，契约见 `docs/workflow-contract.md` 的 M5（丢 JSON 即可）。
@@ -90,7 +94,7 @@ class MiniMaxH3AddGuide(io.ComfyNode):
 | 磁盘 | `/data` 14T，已用 3.7T | `df -h /data` |
 | custom_nodes | ComfyMath / Impact-Pack / LTXVideo / **ComfyUI-Manager** / **ComfyUI-MiniMax-H3-PDD-Acc** / SolAttn-Ampere | `/data/comfyui/storage/ComfyUI/custom_nodes` |
 | 网络（装包/下权重相关） | 远端：github.com ✅(0.9s) · hf-mirror.com ✅ · pypi.org 慢(≈6s) · huggingface.co ❌；本机：raw.githubusercontent.com ✅ · github.com ❌ · huggingface.co ❌ | 两侧 `curl -o /dev/null -w %{http_code}` |
-| H3 权重 | `minimax_h3_ref2va_pruned_int8_convrot.safetensors`、`minimax_h3_fl2va_pruned_int8_convrot.safetensors`（各 ~20.9GB）+ 音频/视频 VAE + 4 步/8 步 turbo LoRA + `MiniMax-H3-Ref2VA-Acc-8Step_pruned_comfy.safetensors` | `models/diffusion_models`、`models/loras` |
+| H3 权重 | `minimax_h3_ref2va_pruned_int8_convrot.safetensors`、`minimax_h3_fl2va_pruned_int8_convrot.safetensors`（各 ~20.9GB）+ 音频/视频 VAE + 4 步/turbo（ref 4 步 / fl 8 步） LoRA + `MiniMax-H3-Ref2VA-Acc-8Step_pruned_comfy.safetensors` | `models/diffusion_models`、`models/loras` |
 
 ### 2.2 关键负面事实
 
@@ -146,7 +150,7 @@ class MiniMaxH3AddGuide(io.ComfyNode):
 latent 用 `…SaveLatent`/`…LoadLatent` 跨运行搬运（首镜 Load 0 / Save 1，第二镜 Load 1 / Save 2）。
 
 - **得**：① latent 级钉住（bit-for-bit，无编解码往返）；② **音频真续接**（坐标改写，实测 0.45 → 0.95+，且误差不随链长累积）；③ Trim/Seam Probe 让接缝可测。
-- **失 / 约束**：链式音频逐环变闷；分辨率链中不可变（latent 不能缩放）；交付片段比采样短 `context_length` 帧（22 帧 ≈ 0.92s，prompt 时间码要按采样长度写）；**跳步加速器与 turbo LoRA 都会额外伤音频**——本机 `fast`/`balanced` 两档正是 4 步/8 步蒸馏档，必须实测叠加效应；旧核上用 0.3.1 会 runtime patch 核（官方警告同机只装一个 H3 chaining 包）。
+- **失 / 约束**：链式音频逐环变闷；分辨率链中不可变（latent 不能缩放）；交付片段比采样短 `context_length` 帧（22 帧 ≈ 0.92s，prompt 时间码要按采样长度写）；**跳步加速器与 turbo LoRA 都会额外伤音频**——本机 `fast`/`balanced` 两档正是 4 步/无 turbo 12 步档，必须实测叠加效应；旧核上用 0.3.1 会 runtime patch 核（官方警告同机只装一个 H3 chaining 包）。
 
 ### R4 · 混合 checkpoint + "I2V + Reference" 节点（不升核的替代）
 
@@ -249,8 +253,8 @@ latent 用 `…SaveLatent`/`…LoadLatent` 跨运行搬运（首镜 Load 0 / Sav
 
 | 档位实现 | 加速件 | 分辨率 | 画面 MAD 续接→对照 | 音频相关 1s 续接→对照 | 响度台阶 续接→对照 |
 |---|---|---|---|---|---|
-| `…-ctx-fast` | 4 步蒸馏 LoRA | 832×480 | **7.016** → 67.559 | **0.391** → 0.060 | **+0.69 dB** → −19.83 dB |
-| `…-ctx-balanced` | 8 步 768p 蒸馏 LoRA | 1344×768 | **2.631** → 32.350 | **0.534** → 0.017 | **−0.77 dB** → −8.78 dB |
+| `…-ctx-fast` | 4 步蒸馏 LoRA | 1344×768 | **7.016** → 67.559 | **0.391** → 0.060 | **+0.69 dB** → −19.83 dB |
+| `…-ctx-balanced` | 无 turbo 12 步 | 1344×768 | **2.631** → 32.350 | **0.534** → 0.017 | **−0.77 dB** → −8.78 dB |
 | `…-ctx-balanced-pdd` | PDD nfe=8 | 1344×768 | **3.436** → 51.176 | **0.305** → 0.065 | **−0.26 dB** → −14.62 dB |
 | `…-ctx-quality` | 无（20 步） | 1344×768 | **2.605** → 35.546 | **0.552** → 0.096 | **+0.09 dB** → −24.04 dB |
 

@@ -66,9 +66,10 @@
           "2",
           0
         ],
-        "prompt": null,
+        "prompt": "",
         "negative_prompt": "",
-        "resolution": 1024
+        "resolution": 1024,
+        "images": {}
       }
     },
     "5": {

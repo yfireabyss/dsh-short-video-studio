@@ -17,19 +17,19 @@
   "assets": {
     "unet": {
       "kind": "checkpoint",
-      "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "default": "minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
       "env": "DSH_SVS_H3_MODEL_REF",
       "label": "H3 参考 UNet"
     },
     "clip": {
       "kind": "clip",
-      "default": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "default": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_CLIP",
       "label": "H3 CLIP"
     },
     "vae": {
       "kind": "vae",
-      "default": "minimax_h3_video_vae_fp16.safetensors",
+      "default": "minimax_h3_video_vae_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_VAE",
       "label": "H3 视频 VAE（int8_convrot 为可选加速件，经配置/assetOverrides 切换）"
     },
@@ -424,14 +424,9 @@
   },
   "modes": {
     "balanced": {
-      "steps": 8,
+      "steps": 12,
       "longSide": 1344,
-      "loras": [
-        {
-          "asset": "lora_8step",
-          "strength": 1
-        }
-      ]
+      "loras": []
     }
   },
   "resolution": {
@@ -470,6 +465,6 @@
   "group": "minimax-h3-ref2v-ctx",
   "tier": "balanced",
   "estSeconds": 170,
-  "note": "链式续接 · 8 步 768p LoRA · shift 6/3 · euler · 采样多 22 帧后裁掉",
+  "note": "链式续接 · 无 turbo 12 步 · shift 6/3 · euler · 采样多 22 帧后裁掉",
   "priority": -100
 }

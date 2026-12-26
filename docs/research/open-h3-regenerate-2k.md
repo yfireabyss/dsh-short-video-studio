@@ -1,5 +1,7 @@
 # Open-H3-Regenerate-2K 调研：把 H3 草稿「重生成」到 2K 的开放实现
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
 > 状态：**已落地（首版）**（2026-11-07）—— 能力 `video.regenerate` / 工具 `video_regenerate` / 清单
 > `open-h3-regenerate-2k`，实现契约见 [`video-regenerate.md`](../video-regenerate.md)；本文保留选型与实测依据。
 > 相关：[`learned-latent-upscale-2k.md`](../learned-latent-upscale-2k.md)（现有 2K 路线 U1）·

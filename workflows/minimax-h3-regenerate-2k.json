@@ -13,19 +13,19 @@
   "assets": {
     "unet": {
       "kind": "checkpoint",
-      "default": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "default": "minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
       "env": "DSH_SVS_H3_MODEL_FL",
       "label": "H3 FL2VA UNet（精修 base，必须 fl2va）"
     },
     "clip": {
       "kind": "clip",
-      "default": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "default": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_CLIP",
       "label": "H3 CLIP"
     },
     "vae": {
       "kind": "vae",
-      "default": "minimax_h3_video_vae_fp16.safetensors",
+      "default": "minimax_h3_video_vae_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_VAE",
       "label": "H3 视频 VAE（编码草稿）"
     },
@@ -61,7 +61,7 @@
     },
     "curve_table": {
       "kind": "checkpoint",
-      "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "default": "minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
       "env": "DSH_SVS_H3_MODEL_REF",
       "label": "提供 adaln_t_table 的 pruned checkpoint（只读 32KB 曲线表）"
     }

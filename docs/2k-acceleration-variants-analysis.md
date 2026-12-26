@@ -1,5 +1,7 @@
 # 2K 路径能不能叠 Sol / PDD？——理论分析
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
 > 结论速览：**PDD 可以做，而且它是理论上最贴合的加速器**（pass 2 正是「训练网格上的部分去噪」）。
 > **Sol-Attn 现在不能做**：不是理论不行，而是它在 2K 上收益最大、崩服务风险也最大，且现有 sol 配置在 pass 2 上调错了方向。
 > 相关：`docs/learned-latent-upscale-2k.md`（2K 路线本体）· `docs/minimax-h3-acceleration-lora.md` §9.9 / §9.10（加速实测与崩溃记录）

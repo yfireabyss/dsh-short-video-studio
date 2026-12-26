@@ -1,5 +1,9 @@
 # 短剧系列化方案调研：`short-drama-series-writer` × `story-short-generator` 怎么配合
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > 状态：调研 + 方案 + **P0 已落地**（新 skill `skills/short-drama-series-production/` v0.1.0，已装机）
 > 日期：2026-10-23
 > 取证来源：`skills/short-drama-series-writer/`（vendored，609 行 + references 3243 行）、`~/.dsh/skills/story-short-generator/SKILL.md`（845 行 + references 1691 行）、本仓库 `lib/`（工具契约与画布/资产实现）、`comfy_list_workflows()` 当日实测档位、`~/.dsh/skills/short-drama-production`（MiniMax Hub v0.1.1，34 行 + 6 份 references）、`/Users/seiue/Workspace/ai-show/skills/shortdrama-*`（5 个外部 skill，先例）
@@ -62,12 +66,12 @@
 |---|---|---|---|
 | `image.text2image` | 长边 1024 · ~4s | 1344 · ~6s | 2048 · ~45s |
 | `image.image2image` | 预算 0.5MP · ~3s | 1MP · ~8s | 2MP · ~30s |
-| `video.reference2video` | 长边 832 · ~25s | 1344 · ~166s | 1344 · ~397s |
+| `video.reference2video` | 长边 1344 · ~25s | 1344 · ~166s | 1344 · ~397s |
 | `video.image2video` | 832 · ~26s | 1344 · ~177s | 1344 · ~395s |
 | `video.upscale` | — | — | 跟随输入 · ~262s/片段 |
 
 - **单镜上限**：`length` 走 17k+5 网格，实测区间 124–362 帧（≈5.2–15.1s）。
-- **字幕是画面内生成物**：实测 `quality`(20 步) 逐字一致、`balanced`(8 步) **整段未烧**、`fast` 有错字。⇒ **要字幕的成片基本锁死 quality 档**。
+- **字幕是画面内生成物**：实测 `quality`(20 步) 逐字一致、`balanced`(无 turbo 12 步) **整段未烧**、`fast` 有错字。⇒ **要字幕的成片基本锁死 quality 档**。
 - **无 `audio.music`**：插件不能生成 BGM（短剧强依赖）。
 - **skill 装载**：repo `skills/<name>/` + `meta.yaml`，安装时复制到 `~/.dsh/skills/`；同名目录若非本插件安装则**永不覆盖**（只提示）。⇒ 新增 skill 要避开已存在的同目录名（如 Hub 装的 `short-drama-production`）。
 

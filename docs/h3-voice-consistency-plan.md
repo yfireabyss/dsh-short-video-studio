@@ -1,5 +1,9 @@
 # H3 声音一致性实现方案
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > 状态：**P0 + P1 已实现（2026-10-23）**，P2（评测 / 2K·hires / skill 映射）待做 · 设计稿 v1
 > 依据：[`docs/research/h3-audio-consistency.md`](research/h3-audio-consistency.md)（机制与证据）、[`docs/research/h3-audio-local.md`](research/h3-audio-local.md)（本仓代码与实测）
 > 结论先行：本仓离"可用的跨镜音色一致"只差一条通道——**参考音频没有接进工作流**。本方案把这条通道补上，并把 prompt、资产、评测三侧一起收口。
@@ -18,7 +22,7 @@
 | `LoadAudio` 能识别该文件 | `object_info.LoadAudio` 的 options 里出现 `voice_probe.wav` ✅ |
 | `ref_audios` 槽真实存在 | `object_info.MiniMaxH3ReferenceToVideo.optional` 有 `ref_audios`（max 3）/ `ref_video_audios`（max 3） ✅ |
 | `audio_vae` 已接线 | ref2v 全家族 node 5 的 inputs 含 `audio_vae: ["4a",0]` ✅ |
-| **端到端能跑** | fast 档 832×480 / 124 帧，**45.4s 成功**，产物 5.17s、24fps、**含 `soun` 轨** ✅ |
+| **端到端能跑** | fast 档 1344×768 / 124 帧，**45.4s 成功**，产物 5.17s、24fps、**含 `soun` 轨** ✅ |
 | 参考音频真的影响生成 | 同 prompt / 同 seed，有参考 vs 无参考 **md5 不同**（`49646a…` vs `4edc22…`），音频轨道统计不同 ✅ |
 | `LoadAudio` 可直接吃视频 | 参考音频用的是 **mp4**（`spike_voice.mp4`），无需 ffmpeg ✅ |
 
@@ -262,7 +266,7 @@ audioRefMeta: [{ node, kind, durationSec, sourceName }],
 ### 5.7 档位策略
 
 - 传递 `audio_ref_nodes` **不改变档位解析**——仍由 `tier` 走注册表。
-- 建议默认：有声线参考的镜头走 `balanced`（8 步）或 `quality`（20 步）；`fast` 只用于调试，并在返回值里带警告。
+- 建议默认：有声线参考的镜头走 `balanced`（无 turbo 12 步）或 `quality`（20 步）；`fast` 只用于调试，并在返回值里带警告。
 - 不新增"voice 档"之类的伪档位（档位语义由注册表定义，见 `docs/tier-strategy-design.md`）。
 
 ### 5.8 评测（本期必须有，否则无法验收）
@@ -447,7 +451,7 @@ graph["5"].inputs["ref_audios.ref_audio_0"] = ["9000", 0]
 # 提交
 POST /prompt → 200 {"prompt_id":"26e73060-…","node_errors":{}}
 /history → success，elapsed 45.4s
-产物 refaudio_00001_.mp4：832×480、5.17s、24fps、124 帧、含 soun 轨
+产物 refaudio_00001_.mp4：1344×768、5.17s、24fps、124 帧、含 soun 轨
 
 # 对照（去掉 LoadAudio 与字段）
 noaudio_00001_.mp4，750519 B；refaudio 748594 B

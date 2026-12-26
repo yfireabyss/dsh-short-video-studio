@@ -17,19 +17,19 @@
   "assets": {
     "unet": {
       "kind": "checkpoint",
-      "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "default": "minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
       "env": "DSH_SVS_H3_MODEL_REF",
       "label": "H3 参考 UNet"
     },
     "clip": {
       "kind": "clip",
-      "default": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "default": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_CLIP",
       "label": "H3 CLIP"
     },
     "vae": {
       "kind": "vae",
-      "default": "minimax_h3_video_vae_fp16.safetensors",
+      "default": "minimax_h3_video_vae_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_VAE",
       "label": "H3 视频 VAE"
     },
@@ -390,8 +390,8 @@
     "snap": 32,
     "default": {
       "quality": [
-        896,
-        512
+        1344,
+        768
       ]
     }
   },

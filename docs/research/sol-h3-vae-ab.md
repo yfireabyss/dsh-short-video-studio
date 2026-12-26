@@ -1,5 +1,9 @@
 # Sol-H3-VAE 解码加速 A/B（Pika ctx + Sol-Attn）
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 **结论**：在本机单卡、1344×768×124 帧的 Pika 6 步 + BlockSparseAttention 链式续接清单上，
 把 `VAEDecode` 换成 Sol-H3-VAE 后 **解码 9.90s → 5.37s（1.84×）**，
 **单镜总耗时 80.5s → 75.9s（−5.7%）**；画质 PSNR 43.4 dB / SSIM 0.985（两段 h264 输出互比，
@@ -70,18 +74,18 @@ node scripts/experiment-solvae-ab.mjs --pairs=3
 产物：`e2e-out/solvae-ab/solvae-nodes-r1-results.json`、`solvae-r1-results.json`、
 `solvae-r1-*.mp4`，对比帧在 `e2e-out/solvae-ab/frames/`。
 
-# fast 档复测（832×480，Pika 4 步 fast 变体）
+# fast 档复测（1344×768，Pika 4 步 fast 变体）
 
 采样占比越低，解码提速的相对收益越大。为此给 Pika 适配器补了一个 **4 步 fast 清单**
 （Pika 官方只发 6 步 7 值 schedule，4 步是自拟 schedule，属实验实现）：
 
 - [`workflows/minimax-h3-ref2v-ctx-fast-pika-solattn.json`](../../workflows/minimax-h3-ref2v-ctx-fast-pika-solattn.json)
   —— lcm + 自拟 4 值 sigma `1.0, 0.948025, 0.8, 0.452381, 0.0`（由官方 6 步 sigma 曲线按 t=0/¼/½/¾/1 线性插值）、Pika LoRA、
-  BlockSparseAttention(sol-attn)、832 长边、链式续接
+  BlockSparseAttention(sol-attn)、1344 长边、链式续接
 - [`...-fast-pika-solattn-solvae.json`](../../workflows/minimax-h3-ref2v-ctx-fast-pika-solattn-solvae.json)
   —— 同上 + Sol-H3-VAE 解码
 
-## 解码 A/B（832×480×124f，3 对交替）
+## 解码 A/B（1344×768×124f，3 对交替）
 
 | 指标 | A：H3 int8 VAE | B：Sol-H3-VAE | 变化 |
 |---|---:|---:|---:|
@@ -96,7 +100,7 @@ node scripts/experiment-solvae-ab.mjs --pairs=3
 ## 标准 fast（turbo 4 步 / res_multistep）上的复测
 
 清单：[`workflows/minimax-h3-ref2v-ctx-fast-solvae.json`](../../workflows/minimax-h3-ref2v-ctx-fast-solvae.json)
-（由 `minimax-h3-ref2v-ctx-fast` 派生，唯一差异 = 解码器）。3 对交替，832×480×124f：
+（由 `minimax-h3-ref2v-ctx-fast` 派生，唯一差异 = 解码器）。3 对交替，1344×768×124f：
 
 | 指标 | A：H3 int8 VAE | B：Sol-H3-VAE | 变化 |
 |---|---:|---:|---:|
@@ -113,7 +117,7 @@ node scripts/experiment-solvae-ab.mjs --pairs=3
 **横向对比**：解码提速倍数三档一致（1.84–2.02×），整镜收益取决于采样占比：
 balanced 1344（采样 67s）−5.7% ｜ 标准 fast 832（采样 16s）−10.5% ｜ Pika 4 步 832（采样 13s）−6.6%。
 
-## Pika 4 步 fast 的工作量级（同 prompt / seed / 832×480×124f）
+## Pika 4 步 fast 的工作量级（同 prompt / seed / 1344×768×124f）
 
 
 | 实现 | 内部耗时 | 备注 |

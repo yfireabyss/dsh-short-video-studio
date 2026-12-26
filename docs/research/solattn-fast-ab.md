@@ -1,7 +1,11 @@
 # Fast 档 Sol-Attn（原生块稀疏）A/B 速度实验
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > 实验时间：2026-10-26 20:00–20:15（Asia/Shanghai）
-> 目的：验证 **fast 档（4 步 / 832×480 / 124f）** 开 Sol-Attn 到底能快多少。
+> 目的：验证 **fast 档（4 步 / 1344×768 / 124f）** 开 Sol-Attn 到底能快多少。
 > 结论：**能快，但只有约 1.15×（省 13–14%，约 2.9s/镜），不是翻倍**；`tau=1.3` 只再快 0.3s，
 > 画质却明显更软，**若要用，选 `tau=1.0`**。
 
@@ -31,13 +35,13 @@
 | 两臂差异 | **唯一差异**：Sol 臂多一个 `2b = BlockSparseAttention`，并把 `7 BasicGuider.model` / `9 BasicScheduler.model` 改指 `2b` |
 | 采样 | 4 步，`res_multistep`，shift **12/3**，fast LoRA `minimax_h3_ref2v_turbo_4step_v0.1` |
 | 资产 | ref2va `pruned_int8_convrot` + 视频 VAE `int8_convrot` + CLIP nvfp4 + audio VAE fp32 |
-| 画面 | **832×480**（16:9），**124 帧**（5.17s @24fps） |
+| 画面 | **1344×768**（16:9），**124 帧**（5.17s @24fps） |
 | 参考图 | `canvas/session-bc8f982d-…/e9cd2fee-…_00001_.png`（与历史加速实验同一张单视图狐狸卡） |
 | prompt | 与 `docs/minimax-h3-video-benchmark.md` 基准臂同一份 H3 结构化 prompt |
 | 续接 | 起链：`context_clip_index=0`（不读上一镜 latent）；`save_clip_index=9001`（避开生产链 slot，防止覆盖别的会话） |
 | Sol 参数 | `selection=sol-attn`，`start_percent=0.2`，`min_tokens=12288`，`sink_conditioning=exact_kv_and_rows`，`dense_first_percent` 不适用（原生节点无此项） |
 
-> 分辨率 token 量：832×480/124f ≈ **15.9k**（含 1536 前缀），高于 `min_tokens=12288`，稀疏确实触发；
+> 分辨率 token 量：1344×768/124f ≈ **15.9k**（含 1536 前缀），高于 `min_tokens=12288`，稀疏确实触发；
 > 但 `sink_conditioning` 会让文本/音频/参考前缀保持稠密，这是收益被限制的主要原因之一。
 
 ---
@@ -92,7 +96,7 @@ seed 88880000–88880003。
 取每对首/中/末帧，抽帧核对：
 
 - **结构/身份**：两臂都保持狐狸角色、橙色宇航服、月面场景；无角色副本、无参考图文字被投影、无环境材质替换。
-- **音轨**：所有产物均含音轨（mp4 `mp4a` box 存在），124 帧 / 24fps / 832×480。
+- **音轨**：所有产物均含音轨（mp4 `mp4a` box 存在），124 帧 / 24fps / 1344×768。
 - **细节**：
   - `tau=1.0`：首帧清晰度与基线相当；后段（f62/f123）毛发与月壤略软，但仍在 fast 档"预演可用"范围。
   - `tau=1.3`：首帧、后段都明显更软（毛发边缘糊、月面细节丢失），**不建议**。

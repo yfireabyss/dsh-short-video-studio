@@ -1,5 +1,9 @@
 # dsh-short-video-studio 架构文档
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > 本文档梳理 `dsh-short-video-studio`（v0.1.1）的整体架构：定位、模块划分、分层设计、关键数据流、目录职责与已知架构债。
 > 配套文档：`docs/workflow-contract.md`（工作流契约设计）、`docs/architecture-review.md`（架构审查与优化意见）、`docs/consistency-optimization-plan.md`（一致性与镜头规划方案）、`docs/three-view-experiment.md`（参考图实验）。
 
@@ -150,7 +154,7 @@ comfy_render / comfy_generate_* → runRender(ctx, opts)
 2. **`length` 走 17k+5 网格且训练区间 124–362**，短于 124 属未测区，`length=39`+fast 中段会糊、建筑形变。转场镜建议 ≥56，成片用 `quality`。
 
 #### 分辨率策略
-- fast 档长边 832 / quality 档长边 1344，按画布 `settings.aspectRatio`（16:9 / 9:16 / 1:1 等任意比例）推导宽高，snap 到 32 倍数；显式传 `width`/`height` 优先。
+- fast 档长边 1344 / quality 档长边 1344，按画布 `settings.aspectRatio`（16:9 / 9:16 / 1:1 等任意比例）推导宽高，snap 到 32 倍数；显式传 `width`/`height` 优先。
 
 ### 3.3 存储层
 
@@ -292,8 +296,8 @@ Agent 调用 comfy_generate_video(prompt_node=…, type='r2v', ref_nodes=[角色
 | 清单 | 能力 | 图骨架（关键节点） | 质量档 | 分辨率策略 |
 |---|---|---|---|---|
 | `flux-text2image-{fast,balanced,quality}` | image.text2image | UNETLoader → ModelSamplingFlux → CLIPTextEncode(flux2) → FluxGuidance → EmptyFlux2LatentImage → Flux2Scheduler → SamplerCustomAdvanced → VAEDecode → SaveImage | （无 modes，默认 20 步） | explicit，默认 1344×768 |
-| `minimax-h3-ref2v-fast` / `-balanced` / `-balanced-sol` / `-quality` / `-quality-sol` | video.reference2video | UNETLoader → SigmaShift → **MiniMaxH3ReferenceToVideo**（ref_images dotted）→ SamplerCustomAdvanced → VAEDecode + **VAEDecodeAudio** → **CreateVideo(audio)** → SaveVideo(mp4/h264) | **组「MiniMax H3 参考生成视频」**：一个 json = 一个档位；`fast` 4 步 + LoRA / `balanced` 8 步 + 768p LoRA（shift 6/3） / `quality` 20 步无 LoRA | aspect-ratio，longSide 1344（fast 为 832） |
-| `minimax-h3-i2v-fast` / `-quality` / `-quality-sol` | video.image2video | 同上，但 **MiniMaxH3ImageToVideo** + first/last_frame 经 LoadImage→ImageScale preprocess 链 | **组「MiniMax H3 首末帧生成视频」**：`fast` 4 步 + LoRA / `quality` 20 步；**`balanced` 档空缺**（缺 i2v 8 步 LoRA 资产，请求该档显式报错） | aspect-ratio，longSide 1344（fast 为 832） |
+| `minimax-h3-ref2v-fast` / `-balanced` / `-balanced-sol` / `-quality` / `-quality-sol` | video.reference2video | UNETLoader → SigmaShift → **MiniMaxH3ReferenceToVideo**（ref_images dotted）→ SamplerCustomAdvanced → VAEDecode + **VAEDecodeAudio** → **CreateVideo(audio)** → SaveVideo(mp4/h264) | **组「MiniMax H3 参考生成视频」**：一个 json = 一个档位；`fast` 4 步 + LoRA / `balanced` 无 turbo 12 步（shift 6/3） / `quality` 20 步无 LoRA | aspect-ratio，longSide 1344（fast 为 1344） |
+| `minimax-h3-i2v-fast` / `-quality` / `-quality-sol` | video.image2video | 同上，但 **MiniMaxH3ImageToVideo** + first/last_frame 经 LoadImage→ImageScale preprocess 链 | **组「MiniMax H3 首末帧生成视频」**：`fast` 4 步 + LoRA / `quality` 20 步；**`balanced` 档空缺**（缺 i2v 无 turbo 12 步 资产，请求该档显式报错） | aspect-ratio，longSide 1344（fast 为 1344） |
 | `minimax-h3-ref2v-sol-stats` | video.reference2video | 同上 + Sol-Attn 统计诊断节点 | **内部诊断清单**（`internal: true`）：不参与档位解析、不进 UI/技能选项 | 同上 |
 | `extract-frame` | image.from_video | LoadVideo → GetVideoComponents → **ImageFromBatch**(batch_index，负数从末尾数) → SaveImage | （无 modes，无采样） | 由源视频决定，不推导 |
 

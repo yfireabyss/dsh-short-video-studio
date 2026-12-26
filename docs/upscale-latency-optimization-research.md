@@ -1,5 +1,9 @@
 # 学习式放大为什么慢、能怎么快 —— 优化方案与备选放大器调研
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > **历史测量提示**：本文是调研期记录，冷/热加载口径未统一（155.7s / 483.4s 为冷加载，68.1s / 187.2s 为热）；当前 canonical 口径与完整条件表见 [`benchmarks.md`](benchmarks.md)。
 
 > 状态：**调研（未做本机 A/B 实测）**。本文提出的每一项都标了「实测 / 推算 / 外部实测」三种口径，
@@ -230,7 +234,7 @@ PDD 把二遍从 6 次评估压到 2 次（`nfe=8, denoise=0.3 → round(8×0.3)
 > 详见 [`research/open-h3-regenerate-2k.md`](research/open-h3-regenerate-2k.md)。
 > 下文「官方 2K 只能走 API」对**官方模块**仍然成立，但「本地没有 2K 重生成」这条已过时。
 
-**降级方案**：如果本地 2K 始终太贵，`fast-2k`（1664×960，`estSeconds=620`）是现成的中间档；
+**降级方案**：如果本地 2K 始终太贵，`fast-2k`（2688×1536，`estSeconds=620`）是现成的中间档；
 再往上的 4K 直接走 U3（原生→×4→4032，**241.3s**）。
 
 ---
@@ -308,7 +312,7 @@ PDD 把二遍从 6 次评估压到 2 次（`nfe=8, denoise=0.3 → round(8×0.3)
 |---|---|---|---|---|---|---|
 | **U3 `video-upscale-x2/x4`**（已内置，RealESRGAN） | 像素空间逐帧 CNN | ❌ 逐帧独立 | 124 帧 → 2688：**155.7s**；→ 4032：**241.3s** | 2688 / 4032 | **零**（已在注册表） | **默认手段**；有效宽 ×1.65、闪烁比 0.958 |
 | **H3 学习式 latent 放大器 ×2**（已内置，U3 的对照） | latent 空间 3D 卷积 | ✅（3D + H3 自精修） | 放大器本身 **~秒级**；**成本在精修**（1671–2121s） | 2688 | **零**（已在役） | 只在「要与链式续接叠用 / latent 还要再采样」时用 |
-| **FlashVSR**（[ComfyUI-FlashVSR](https://github.com/1038lab/ComfyUI-FlashVSR)，block-sparse 因果注意力 + 流式） | 扩散式 SR（1 步/流式） | ✅ | **56s / 124 帧 / 2×（1664×960）/ 12GB 卡**（[H3 项目指南](https://github.com/juemin4-source/minimax-h3-guide/blob/main/docs/upscale.md)）；开 sage 再 −20~30% | 任意 2×/4× | 中：需 `block_sparse_attn` wheel + 5 个权重 | **最值得试的第三方**：「保真克制」型，时序一致、细节自然 |
+| **FlashVSR**（[ComfyUI-FlashVSR](https://github.com/1038lab/ComfyUI-FlashVSR)，block-sparse 因果注意力 + 流式） | 扩散式 SR（1 步/流式） | ✅ | **56s / 124 帧 / 2×（2688×1536）/ 12GB 卡**（[H3 项目指南](https://github.com/juemin4-source/minimax-h3-guide/blob/main/docs/upscale.md)）；开 sage 再 −20~30% | 任意 2×/4× | 中：需 `block_sparse_attn` wheel + 5 个权重 | **最值得试的第三方**：「保真克制」型，时序一致、细节自然 |
 | **SeedVR2 3B**（[ComfyUI 原生支持](https://docs.comfy.org/zh/tutorials/utility/seedvr2)，无需任何自定义节点） | 一步扩散恢复 | ✅ | **已实测**：同源同交付（124 帧 · 1344×768 → 2688×1536）**483.4s**，同格 U3 x2 只要 **69.0s ⇒ 7.0×**；官方仓库侧另有「细节重塑更强但慢」的一致说法 | 我们图里**直接把交付尺寸喂模型**（`ImageScale`）⇒ `target_width` 真驱动 | 低（节点与权重本机都已就位） | **已接入**：`video-upscale-seedvr2-3b`（`priority=-20` 不做隐式默认，`chunking="internal"`） |
 | **RTX VSR (nvvfx)** | 驱动级 | ❌ | 12GB 卡上多帧 **OOM/CUDA 崩溃** | — | 低 | ❌ 弃用（同页实测） |
 | **官方 H3-Regenerate-2K** | 闭源重生成 | ✅ | 云端 | **2K** | 需 API key + 重发原始输入 | 本地算力不够时的兜底；不是「放大器」 |

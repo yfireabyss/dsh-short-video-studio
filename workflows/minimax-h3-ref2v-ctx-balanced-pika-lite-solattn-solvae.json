@@ -17,13 +17,13 @@
   "assets": {
     "unet": {
       "kind": "checkpoint",
-      "default": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "default": "minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
       "env": "DSH_SVS_H3_MODEL_REF",
       "label": "H3 参考 UNet"
     },
     "clip": {
       "kind": "clip",
-      "default": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "default": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
       "env": "DSH_SVS_H3_CLIP",
       "label": "H3 CLIP"
     },
@@ -430,14 +430,9 @@
   },
   "modes": {
     "balanced": {
-      "steps": 4,
+      "steps": 12,
       "longSide": 1344,
-      "loras": [
-        {
-          "asset": "lora_pika",
-          "strength": 1
-        }
-      ]
+      "loras": []
     }
   },
   "resolution": {

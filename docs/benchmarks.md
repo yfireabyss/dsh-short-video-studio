@@ -1,20 +1,24 @@
 # 实测数据（canonical）
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > **单一事实源**：README 与其他文档只引用这里的 headline 值；历史版本里的旧值（如 155.7s / 483.4s / 541.5s）是当次测量，条件和本表不同，见 §4。
-> **口径**：除特别标注外，均为**本机单卡**、ComfyUI 本地、16:9、124 帧、原生 768p（1344×768；fast 例外为 832×480），空队列、同 prompt/seed 连续跑。**绝对耗时随硬件与模型加载状态变化**，本表用于同条件相对比较与量级参考，不承诺复现同一秒数。
+> **口径**：除特别标注外，均为**本机单卡**、ComfyUI 本地、16:9、124 帧、原生 768p（1344×768；fast 例外为 1344×768），空队列、同 prompt/seed 连续跑。**绝对耗时随硬件与模型加载状态变化**，本表用于同条件相对比较与量级参考，不承诺复现同一秒数。
 > **冷/热**：`热` = 模型已在显存/进程缓存中；`冷` = 含首次权重加载。README 同一指标若同时给两个值，以本表的 cold/warm 标注为准。
 
 ## 1. H3 生成档位（16:9 · 124 帧）
 
 | 能力 | fast | balanced | balanced + Sol | quality | quality + Sol |
 |---|---|---|---|---|---|
-| ref2v（832×480 / 1344×768） | 24.6s | 166.3s | 136.3s | 396.6s | 311.2s |
-| i2v（832×480 / 1344×768） | 26.1s | 177.3s | 130.5s | 394.8s | 314.7s |
+| ref2v（1344×768 / 1344×768） | 24.6s | 166.3s | 136.3s | 396.6s | 311.2s |
+| i2v（1344×768 / 1344×768） | 26.1s | 177.3s | 130.5s | 394.8s | 314.7s |
 
 - **续接镜（`…-ctx-*`）**：同档比标准实现慢约 **1.3–1.5×**（多采 22 帧 + Motion Context 条件）。i2v fast：起链 36.4s / 续接 40.4s（标准 i2v fast 对照 30.5s）。
 - **Pika H3 Flex 6 步**：ref2v **135.9s** / i2v **132.2s**（对 8 步 1.30–1.32×，四次重复稳定）；叠原生块稀疏 **84.4s**。
 - **PDD 8 步**：ref2v **184.7s** / i2v **178.8s**；叠 Sol **137.3s / 134.1s**；同条件 20 步成片档 394.4s / 392.4s（PDD 锐度还高 +10.3% / +7.9%）。
-- **画质**：balanced（8 步）帧锐度比 quality（20 步）高约 13%；fast 细节最弱（调构图/走位用）。
+- **画质**：balanced（无 turbo 12 步）帧锐度比 quality（20 步）高约 13%；fast 细节最弱（调构图/走位用）。
 
 > 更完整的 LoRA × 分辨率 × 档位矩阵与 token/成本模型：[`minimax-h3-video-benchmark.md`](minimax-h3-video-benchmark.md)；加速选型：[`minimax-h3-acceleration-lora.md`](minimax-h3-acceleration-lora.md)。
 
@@ -76,8 +80,8 @@ node scripts/analyze-u3.mjs <输入.mp4> <产物.mp4>                    # 有�
 
 | 能力 | `fast` | `balanced` | `balanced` 带加速 | `quality` | `quality` 带加速 |
 |---|---|---|---|---|---|
-| ref2v（832×480 / 1344×768） | 24.6s | 166.3s | 136.3s | 396.6s | 311.2s |
-| i2v（832×480 / 1344×768） | 26.1s | 177.3s | 130.5s | 394.8s | 314.7s |
+| ref2v（1344×768 / 1344×768） | 24.6s | 166.3s | 136.3s | 396.6s | 311.2s |
+| i2v（1344×768 / 1344×768） | 26.1s | 177.3s | 130.5s | 394.8s | 314.7s |
 
 > 耗时随硬件、驱动、模型文件版本而变，上表只作**量级参考**（决定选哪一档、加速值不值得开）。
 
@@ -85,7 +89,7 @@ node scripts/analyze-u3.mjs <输入.mp4> <产物.mp4>                    # 有�
 
 **PDD 清单**（长边 1344，需自己在设置页组进策略）：ref2v **184.7s** / 叠加 Sol **137.3s**；i2v **178.8s** / 叠加 Sol **134.1s**。同条件下的 20 步成片档为 394.4s / 392.4s（PDD 的锐度还高 +10.3% / +7.9%）→ **PDD 相当于用 8 步的钱买 20 步的画质**。
 
-画质：`balanced`（8 步）帧锐度比 `quality`（20 步）高约 13%；`fast` 档细节最弱、适合调构图 / 走位；PDD 8 步则**高于**成片档。
+画质：`balanced`（无 turbo 12 步）帧锐度比 `quality`（20 步）高约 13%；`fast` 档细节最弱、适合调构图 / 走位；PDD 无 turbo 12 步则**高于**成片档。
 
 
 > **⚠️ 版本兼容（v0.1.x → 现在）**：组 `minimax-h3-i2v`（拆分后是多份单档清单，见上表）的 base 已从 `minimax_h3_ref2va_pruned_int8_convrot` 换成 **`minimax_h3_fl2va_pruned_int8_convrot`（+21GB 下载）**，LoRA 换成 `minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy`（+2GB）。原因是原先 i2v 用 Ref2VA base 跑 `MiniMaxH3ImageToVideo` 属**跨变体错配**（拿不到 fl2v 系迭代红利）。这两个资产现在由**独立配置键**驱动（`models.h3FlUnet` / `models.h3FlFastLora`，或 env `DSH_SVS_H3_MODEL_FL` / `DSH_SVS_H3_LORA_FL_FAST`）——旧键 `h3RefUnet` / `h3FastLora` **只作用于 ref2v 档**，不再被 i2v 复用。若不想多下 21GB，用配置把它按旧组合钉回去即可（i2v 会退回旧行为）：

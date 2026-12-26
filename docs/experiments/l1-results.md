@@ -1,5 +1,7 @@
 # L1 干跑结果（3 臂 · 零 GPU）
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
 > 执行时间：2026-10-28 13:30–13:52 ／ 装置：[skill-conformance-experiment.md](skill-conformance-experiment.md) ／ 种子：[experiment/seed](../../experiment/seed)
 > 结论：**3/3 臂 P0 通过、P1 全过**（拼接与交付两步因一个真实插件 bug 记 SKIP）；**抓到 15 个真问题，其中 12 个已修**。
 

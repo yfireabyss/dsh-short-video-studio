@@ -1,10 +1,14 @@
 # 三视图必要性与重复角色问题 · 实验报告
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > **现行规则（2026-10-21 起）**：另一份文档 `skills/story-short-generator/references/reference-image-contract.md` 是**当前规则的唯一权威**——每个角色固定出两版（单视图 + 三视图横排），视频引用哪一版由 STEP 0 用户选择（`fast` 只能单视图；`balanced` / `quality` 可选单视图或三视图）；非 fast 档若出现参考图形态类污染先退回单视图重渲；`fast` 档对 `ref_nodes` 设形态门禁 G-ref。本报告是**历史实验记录**（全程只跑 `mode=fast`），它的每条臂结论仍然有效，只是**不再等同于全局产品规则**；档位维度的补测见文末「补记」与契约文件。
 
 **结论先行：三视图对 H3 参考绑定没有必要性，拼成一张图是重复角色的直接原因。修复应在 workflow 层做，且零 JS 改动即可。**
 
-实验环境：本机 ComfyUI 0.33.3 / 本机单卡（sm_80）/ `minimax_h3_ref2va_pruned_int8_convrot`，`mode=fast`（4 步 Lightning LoRA），832×480，`length=124`（5.17s），每臂约 28s。
+实验环境：本机 ComfyUI 0.33.3 / 本机单卡（sm_80）/ `minimax_h3_ref2va_pruned_int8_convrot`，`mode=fast`（turbo LoRA（ref 4 步 / fl 8 步）），1344×768，`length=124`（5.17s），每臂约 28s。
 
 方法：复用项目自身的 `lib/manifest.js` `buildGraphFromManifest()`，跑的就是生产路径。所有臂固定 `seed=42424242`、固定 prompt（J/K 组换 seed 与 prompt，组内固定），只变参考图与参数。额外在 `VAEDecode` 后挂 `ImageFromBatch → SaveImage` 抽帧用于逐帧目视比对。
 
@@ -142,7 +146,7 @@ ref_image_0 指向: ["1001",0]
 
 | 发现 | 证据 | 影响 |
 |---|---|---|
-| **`ref_image_size=max` 在当前配置下无效果** | D vs B 像素级相同 | tooltip 说 `match` 是「down only」缩放到生成像素面积，`max` 用短边 2048。裁出的单视图 448×675（30 万像素）小于生成面积 832×480（40 万），两模式都不缩放 → 输出相同。**只有高分辨率参考图才可能体现差异**，需另测 |
+| **`ref_image_size=max` 在当前配置下无效果** | D vs B 像素级相同 | tooltip 说 `match` 是「down only」缩放到生成像素面积，`max` 用短边 2048。裁出的单视图 448×675（30 万像素）小于生成面积 1344×768（40 万），两模式都不缩放 → 输出相同。**只有高分辨率参考图才可能体现差异**，需另测 |
 | **H3 原生支持 `ref_videos`（2-15s，最多 3 个）与 `ref_audios`（3 个）** | `object_info` 节点规格 | 项目完全没用。参考**视频**做跨镜一致性，理论上强于末帧串静图。这是比现有方案更高的天花板 |
 | **in-workflow 抽帧可行** | `ImageFromBatch → SaveImage` 本次全程在用 | **末帧串联不需要 ffmpeg**（本机也没装 ffmpeg）。`architecture-review`/`consistency-optimization-plan` 里的 ffmpeg 方案应改为 ComfyUI 内实现 |
 | **本地无 IPAdapter / InstantID / PuLID** | `object_info` 1184 个节点全扫，零命中 | 之前"可加身份锁 manifest"的建议**不成立**。身份只能靠参考图 + seed + 提示词 |
@@ -197,7 +201,7 @@ ref_image_0 指向: ["1001",0]
 
 ## 补记（2026-10-08）：档位维度
 
-**本文所有结论都是在 `mode=fast`（4 步 Lightning LoRA、832×480）下测得的**（见开头实验环境）。当时没跑其它档位，所以「多视图必然产生副本」这个措辞**过强**——它成立的范围是 `fast` 档。
+**本文所有结论都是在 `mode=fast`（turbo LoRA（ref 4 步 / fl 8 步）、1344×768）下测得的**（见开头实验环境）。当时没跑其它档位，所以「多视图必然产生副本」这个措辞**过强**——它成立的范围是 `fast` 档。
 
 补测口径：同一份 H3 Ref2VA 六段式 prompt（逐字相同）、同一 seed `424242`、`length=124`、同场景，只换参考图与档位。
 

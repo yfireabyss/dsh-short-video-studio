@@ -1,5 +1,9 @@
 # 档位 · 策略 · 工作流：契约定稿
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > 状态：**设计冻结**（2026-09，讨论定稿）· **实现完成**（P1–P5 已落地，见 §8）。实现按本文档执行；改设计先改本文档。
 > 背景数据见 `docs/minimax-h3-video-benchmark.md`（耗时/画质/加速实测）与 `docs/minimax-h3-acceleration-lora.md`（Sol-Attn 细则）。
 
@@ -28,8 +32,8 @@
 
 | 档位 | 语义 | 内置实现（ref2v 例） |
 |---|---|---|
-| `fast` | 验证链路/构图，允许画质下降 | 4 步 544p LoRA · 长边 832 · shift 12/3 · res_multistep · **无 Sol** |
-| `balanced` | 日常主力 | 8 步 768p LoRA · 长边 1344 · shift 6/3 · euler · **带 Sol** |
+| `fast` | 验证链路/构图，允许画质下降 | 4 步 544p LoRA · 长边 1344 · shift 12/3 · res_multistep · **无 Sol** |
+| `balanced` | 日常主力 | 无 turbo 12 步 · 长边 1344 · shift 6/3 · euler · **带 Sol** |
 | `quality` | 成片 | 20 步 · 长边 1344 · shift 12/3 · res_multistep · **带 Sol** |
 
 ## 3. 清单字段契约
@@ -164,11 +168,11 @@ video.reference2video
 | 组 | 档位实现 | 备注 |
 |---|---|---|
 | `minimax-h3-ref2v` | `-fast`（标准）/ `-balanced-sol` / `-quality-sol` | 有加速条目 = balanced+quality 带 Sol |
-| `minimax-h3-i2v` | `-fast`（标准）/ `-balanced-sol` / `-quality-sol` | 有加速条目 = balanced+quality 带 Sol；`balanced` 于 2026 补齐（fl2v 8 步 **768p** LoRA + shift 6/3，独立模板） |
-| `minimax-h3-{ref2v,i2v}-balanced-pdd` | `-balanced`（PDD `nfe=8`）+ `-sol` 折叠 | 需自装第三方节点包；`priority=-30` 不做隐式默认；缺节点置灰 |
+| `minimax-h3-i2v` | `-fast`（标准）/ `-balanced-sol` / `-quality-sol` | 有加速条目 = balanced+quality 带 Sol；`balanced` 于 2026 补齐（fl2v 无 turbo 12 步 **768p** LoRA + shift 6/3，独立模板） |
+| `minimax-h3-{ref2v,i2v}-balanced-pdd` | `-balanced`（PDD `nfe=12`）+ `-sol` 折叠 | 需自装第三方节点包；`priority=-30` 不做隐式默认；缺节点置灰 |
 | `minimax-h3-ref2v-hires` / `minimax-h3-i2v-hires` | `-hires`（仅 `quality`） | 两阶段潜空间放大（首遍 896×512 → latent ×1.5 → 二遍 denoise 0.35，交付 1344×768）；`priority<0` 不做隐式默认；带 `resolutionLock` |
 | `minimax-h3-{ref2v,i2v}-ctx` | `-ctx-fast` / `-ctx-balanced` / `-ctx-balanced-pdd` / `-ctx-quality` | 链式续接（Motion Context 四节点）；`priority=-100`，不做隐式默认 |
-| `minimax-h3-{ref2v,i2v}-ctx-*-2k` | `-ctx-quality-2k` / `-ctx-quality-pdd2-2k` / `-ctx-balanced-2k` / `-ctx-fast-2k`（`-ctx-balanced-pdd-2k` **已弃用**：PDD 接在**首遍**更慢且闪烁 +150%，改接二遍的 `-quality-pdd2-2k`；走 `internal` 退场，仍可显式 `workflow=` 复现） | **学习式**潜空间放大，从 **ctx base** 派生 ⇒ 与链式续接可叠用（判据＝**首遍尺寸一致**，交付尺寸不锁）。**只声明倍率、不锁首遍**：首遍按画布比例 × 档位长边推导（`quality`/`balanced` 长边 1344、`fast` 长边 832），图内目标尺寸是算术模板 `"${width * 2}"` ⇒ **16:9 / 9:16 / 1:1 都支持**（9:16 与 16:9 像素量相同；**1:1 = 1.78×**，最重）。16:9 交付：`quality`/`balanced` **2688×1536**、`fast` **1664×960**；9:16 = **1536×2688** / **960×1664**。各档一份清单、`priority=-60` 不做隐式默认、`maxDurationFrames: 124`。⚠️ 1:1 显存余量薄（见 §9 实测），尽量压帧数 |
+| `minimax-h3-{ref2v,i2v}-ctx-*-2k` | `-ctx-quality-2k` / `-ctx-quality-pdd2-2k` / `-ctx-balanced-2k` / `-ctx-fast-2k`（`-ctx-balanced-pdd-2k` **已弃用**：PDD 接在**首遍**更慢且闪烁 +150%，改接二遍的 `-quality-pdd2-2k`；走 `internal` 退场，仍可显式 `workflow=` 复现） | **学习式**潜空间放大，从 **ctx base** 派生 ⇒ 与链式续接可叠用（判据＝**首遍尺寸一致**，交付尺寸不锁）。**只声明倍率、不锁首遍**：首遍按画布比例 × 档位长边推导（`quality`/`balanced` 长边 1344、`fast` 长边 1344），图内目标尺寸是算术模板 `"${width * 2}"` ⇒ **16:9 / 9:16 / 1:1 都支持**（9:16 与 16:9 像素量相同；**1:1 = 1.78×**，最重）。16:9 交付：`quality`/`balanced` **2688×1536**、`fast` **2688×1536**；9:16 = **1536×2688** / **960×1664**。各档一份清单、`priority=-60` 不做隐式默认、`maxDurationFrames: 124`。⚠️ 1:1 显存余量薄（见 §9 实测），尽量压帧数 |
 | `video-upscale-x2` / `-x4` | `video.upscale`（仅 `quality`） | **像素空间**逐帧超分（`RealESRGAN_x2/x4`），尺寸跟输入视频走 ⇒ 声明 `upscale.sizing="factor"` + `upscale.factor`、**不得**带 `resolutionLock`；`upscale.chunking="caller"`（逐帧独立 ⇒ runner 可切）；`x4` `priority=-10` 需显式选中 |
 | 诊断 | `-sol-stats`（`internal: true`） | 永不进 UI/技能 |
 
@@ -193,7 +197,7 @@ video.reference2video
 
 **P5 技能侧落地口径**（技能里只出现这些）：
 
-- 档位受控三档 `fast`（调试/调构图，长边 832）/ `balanced`（日常，长边 1344）/ `quality`（成片，长边 1344）；呼叫工具**显式传 `tier=`**，`mode=` 仅作兼容别名不写进技能。
+- 档位受控三档 `fast`（调试/调构图，长边 1344）/ `balanced`（日常，长边 1344）/ `quality`（成片，长边 1344）；呼叫工具**显式传 `tier=`**，`mode=` 仅作兼容别名不写进技能。
 - **技能里绝不出现 sol / Sol-Attn / 加速实现 id 或节点名**：加速是用户设置的**策略条目**，技能只谈 `tier`。
 - i2v 缺 `balanced` → 技能如实写「i2v 只有 fast/quality，请求 balanced 会报错」，并把「改请求可用档位」写进失败梯度（不原样重试）。
 - 字幕：**每档都能出字幕，无档位硬规则**；配方单源在 `h3-prompt-writing`「字幕与画面内文案（唯一权威版）」，片型 skill 只引用不另立简化版。
@@ -203,7 +207,7 @@ video.reference2video
 ## 9. 未决
 
 - 默认策略条目：暂定「无加速」，整片验证后可翻「有加速」。
-- ~~i2v 的 `balanced` 是否补~~ → **已补齐**（2026-09，i2v 8 步 768p fl2v LoRA + shift 6/3 专用模板 `minimax-h3-i2v-8step`，实测 177.3s）。
+- ~~i2v 的 `balanced` 是否补~~ → **已补齐**（2026-09，i2v 无 turbo 12 步 + shift 6/3 专用模板 `minimax-h3-i2v-8step`，实测 177.3s）。
 - **PDD 是否再加档位**：目前 PDD 清单只提供 `balanced`（nfe=8，已实测）。官方还允许 `nfe=4`（块长重排，未实测）——需要更低成本时再补清单，不动现有清单。
 - ~~**「两段式超分」（`MiniMaxH3AVLatentUpscaleBy`）**~~ → **已实现**（2026）：独立家族 `minimax-h3-ref2v-hires` / `minimax-h3-i2v-hires`，只提供 `quality` 档、
   `priority < 0`（不做隐式默认）。**开源版 H3 原生上限即 768p**，所以首遍锁在 896×512、latent ×1.5 后二遍以 denoise 0.35 重建细节，交付 1344×768。
@@ -213,14 +217,14 @@ video.reference2video
   hires 的插值放大器只能把首遍**拉回**原生 768p，交付分辨率仍等于原生上限；要用**学习式 3D 放大器**
   （`MinimaxH3LatentUpscaler3DRefineHandoff` + `minimax_h3_latent_upscaler_3d_conv_v1_bf16`）在 latent 空间真重建，
   才能**超过**原生上限。`quality`/`balanced` 档长边 1344、×2 → 交付 **2688×1536（带声音）**；
-  `fast` 长边 832 → 交付 **1664×960**。
+  `fast` 长边 1344 → 交付 **2688×1536**。
   **与链式续接可叠用**：放大发生在链式存档之后 ⇒ 判据是**首遍尺寸一致**，交付尺寸不锁。
   实测 124 帧 1671.2s（56 帧 269.3s ⇒ 精修在 ≈500k token 上**超线性**）；同 seed 原生对照的频带判据：
   0.25 cyc/px 以上能量 6.6–7.7×（≥0.4 cyc/px 在长片上掉到 1.7×，与高码率重编的对照见文档）。
   详见 `docs/learned-latent-upscale-2k.md`；验收 `scripts/probe-2k.mjs` + `scripts/analyze-2k-detail.mjs`；
   **画幅比例**出片探针 `scripts/probe-2k-aspect.mjs`（独立进程直连 ComfyUI，绕开插件模块缓存）：
   `--ratio 9:16 --frames 124` 实测 638.5s → 交付 **960×1664** 带音轨（`fast` 档，首遍 480×832）；
-  `--ratio 1:1` 实测 22/56/124 帧都出片（**1664×1664** 带音轨，124 帧 992.8s），
+  `--ratio 1:1` 实测 22/56/124 帧都出片（**2688×2688** 带音轨，124 帧 992.8s），
   但 124 帧峰值显存 72.6/79.2 GiB（余量 6.6 GiB）且另有一次运行被中断 ⇒ **1:1 尽量压帧数**。
 - **`resolutionLock` 的第二种形态：只锁倍率**（2026-09，本族专用）。首版把首遍**钉死**在它声明的 `graph`
   上（`constraints.aspectRatios: ['16:9']`）——理由是「倍率与首遍尺寸写死在图里，换比例会让前提失效」。

@@ -72,7 +72,7 @@ H3-Base 把各模态编码后**打包成一条统一多模态序列**，整体�
 
 ### 1.4 不是自回归
 
-`【官方】` 发布的是 **CFG-distilled** 权重，推理是多步去噪（默认 20 步，4 步 Lightning turbo LoRA 可选）。`【第三方】` 独立论文亦描述为 multi-step iterative denoising（[Sol-H3, arXiv 2609.35110](https://arxiv.org/abs/2609.35110)）。
+`【官方】` 发布的是 **CFG-distilled** 权重，推理是多步去噪（默认 20 步，turbo LoRA（ref 4 步 / fl 8 步） 可选）。`【第三方】` 独立论文亦描述为 multi-step iterative denoising（[Sol-H3, arXiv 2609.35110](https://arxiv.org/abs/2609.35110)）。
 
 ⇒ 不存在"逐 token 续写同一把嗓子"；一致性来自**同一条去噪轨迹覆盖整段时长**。这也解释了为什么切成两次生成后一致性会掉（见 §4）。
 

@@ -40,7 +40,7 @@
 
 ### b3. 扩散，不是自回归
 
-**【官方】** 发布的是 "**CFG-distilled** Omni Transformer model weights"；推理是**多步去噪**（ComfyUI 默认 20 步，可选 4 步 Lightning turbo LoRA），`BasicGuider` 在 **cfg=1、无 negative 分支**下运行。
+**【官方】** 发布的是 "**CFG-distilled** Omni Transformer model weights"；推理是**多步去噪**（ComfyUI 默认 20 步，可选 turbo LoRA（ref 4 步 / fl 8 步）），`BasicGuider` 在 **cfg=1、无 negative 分支**下运行。
 来源：[README · 本地部署](https://github.com/MiniMax-AI/MiniMax-H3#local-deployment-of-h3-base)、[ComfyUI 文档](https://docs.comfy.org/tutorials/video/minimax/minimax-h3-native.md)。
 
 **【第三方】** 独立论文亦把 H3 描述为 "multi-step iterative denoising process"（[Sol-H3, arXiv 2609.35110](https://arxiv.org/abs/2609.35110)，2026-09-28 提交）。

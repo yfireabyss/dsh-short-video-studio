@@ -1,5 +1,9 @@
 # H3-Prompt-Writing 集成方案 v3（职能分离 + 官方命名）
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > 状态：方案设计（待评审）
 > 目标仓库：dsh-short-video-studio（本插件）
 > 上游来源：[MiniMax-H3](https://github.com/MiniMax-AI/MiniMax-H3) 的 `skills/h3-prompt-writing`
@@ -153,7 +157,7 @@ h3-prompt-writing 输出 **H3 结构核心**（六段式 / 三段式 + 对齐指
 |---|---|---|
 | `minimax-h3-*-quality` | `quality` · 20 步 | ✅ 逐字一致 |
 | `minimax-h3-ref2v-balanced-pdd` | `balanced` · PDD Acc-8Step nfe=8 | ✅ **逐字一致（n=3：2 seed 短句 + 15 字长句）** |
-| `minimax-h3-*-balanced`（lightx2v 768p LoRA） | `balanced` · 8 步 | ❌ 整段未烧（2026-09-14 独立复现） |
+| `minimax-h3-*-balanced`（lightx2v 768p LoRA） | `balanced` · 无 turbo 12 步 | ❌ 整段未烧（2026-09-14 独立复现） |
 | `minimax-h3-*-balanced-pika`（Pika H3 Flex） | `balanced` · 6 步（lcm + 固定 sigma） | ✅ **逐字一致（n=3：2 张角色卡 × 5/14/15 字台词，2026-11-06）** |
 | `minimax-h3-*-fast` | `fast` · 4 步 | ⚠️ 烧了但有错字 |
 

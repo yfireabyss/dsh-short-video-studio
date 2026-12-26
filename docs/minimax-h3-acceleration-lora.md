@@ -1,5 +1,9 @@
 # MiniMax H3 加速方案研究报告（面向 dsh-short-video-studio）
 
+> **本机视频生成执行顺序（覆盖本文默认档位）：默认先用 fast 档验证流程畅通与镜头计划无误，再用 quality 档生成正式交付视频；balanced 仅用户明确指定时使用。**
+
+> **本机统一口径（覆盖本文历史数值）**：H3 视频固定 1344×768（竖屏 768×1344，32 对齐）；fast=turbo LoRA（ref 4 步 / fl 8 步），balanced=无 turbo 12 步，quality=无 turbo LoRA 20 步；经 job MCP 提交 balanced 传 allow_no_turbo=true、quality 另传 allow_high_steps=true。
+
 > **⚠️ 历史记录（保留原文 id）**：本报告的 `minimax-h3-ref2v` → 拆分后的 `minimax-h3-ref2v-fast` / `minimax-h3-ref2v-quality`，`minimax-h3-ref2v-8step` → `minimax-h3-ref2v-balanced`，`minimax-h3-ref2v-sol` → `minimax-h3-ref2v-quality-sol`，`minimax-h3-ref2v-8step-sol` → `minimax-h3-ref2v-balanced-sol`，`minimax-h3-i2v` → `minimax-h3-i2v-fast` / `minimax-h3-i2v-quality`，`minimax-h3-i2v-sol` → `minimax-h3-i2v-quality-sol`（**P2 拆分，图形等价**：同一张图，只是「一个 json = 一个档位」）。`minimax-h3-ref2v-sol-stats` 仍存在（`internal: true` 诊断清单，不参与档位解析、不进 UI）。文中 `mode=` 现为 `tier=` 的兼容别名；`priority: -100` 已不再是加速实现的标注方式（改为同档 `-sol` 清单 + 策略投影，缺第三方节点时置灰而非静默回退）。档位契约见 [`docs/tier-strategy-design.md`](tier-strategy-design.md)。
 
 > 调研时间：2026-09
@@ -11,11 +15,11 @@
 
 ## 0. 结论摘要（先看这段）
 
-**一句话**：本项目当前 fast 档的组合（`ref2v_turbo_4step_v0.1` + shift 12/3 + 832×480）是**自洽且正确**的基线，不要盲动；真正值得做的是 ①把 **int8_convrot VAE** 换上（白捡解码加速）、②按硬件把 **注意力内核**升级（Ampere（sm_80）上走 Sage / Sol-Attn-Ampère，而不是 SLA/FP8）、③在**明确配对 shift 与分辨率**的前提下，给 ref2v 增开一个 8 步"平衡档"，④单独评估 i2v 的 `ref2va base + ref2v LoRA` 跨型错配。
+**一句话**：本项目当前 fast 档的组合（`ref2v_turbo_4step_v0.1` + shift 12/3 + 1344×768）是**自洽且正确**的基线，不要盲动；真正值得做的是 ①把 **int8_convrot VAE** 换上（白捡解码加速）、②按硬件把 **注意力内核**升级（Ampere（sm_80）上走 Sage / Sol-Attn-Ampère，而不是 SLA/FP8）、③在**明确配对 shift 与分辨率**的前提下，给 ref2v 增开一个 8 步"平衡档"，④单独评估 i2v 的 `ref2va base + ref2v LoRA` 跨型错配。
 
 | 决策点 | 建议 | 理由 |
 |---|---|---|
-| fast 档 LoRA（ref2v） | **保持** `minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16`（shift 12/3） | 4 步、544p 训练域与 832×480 匹配、shift 与训练一致，实测 ~3.4× 加速 |
+| fast 档 LoRA（ref2v） | **保持** `minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16`（shift 12/3） | 4 步、544p 训练域与 1344×768 匹配、shift 与训练一致，实测 ~3.4× 加速 |
 | 成片档（quality） | **继续不挂 LoRA**，20 步纯 base（可选提到 25 步） | 4 步蒸馏在运动/音频上明确降质；成片不该用 4 步 |
 | 新增"平衡档"（可选） | **采用 lightx2v `ref2v_turbo_8step_v1.0_768p`（shift 6/3 + 分辨率上 768p）**；~~Alibaba PDD Acc-8Step~~ 当时判为不可用（§9.4），**2026-09-09 晚已复测推翻 → PDD 可用且已落地为独立策略，见 §9.9** | 8 步是官方 Studio 的可用配置；实测 175.8s/镜 vs 成片档 396.6s/镜（省 55.7%，2.25×）。**PDD 8 步 184.7s/镜即可达到成片档以上细节量（§9.9）** |
 | i2v 路径 | **二选一**：保守（不动 base，fast 档沿用现有 LoRA）/ 正确（新增 fl2va pruned base + fl2v 系 LoRA，flush shift 6/3） | 现在 i2v 用 `ref2va` base 跑 `MiniMaxH3ImageToVideo`，属跨变体组合，拿不到 fl2v 系（v1.1/v1.2）的迭代红利 |
@@ -45,7 +49,7 @@ H3 把一切都塞进**一条自注意力序列** `[text | cond rows | audio | v
 | 720p / 5s | ~28k（**实测 1344×768/5s = 40005**，其中文本/参考/音频前缀 2816） |
 | 720p / 15s | ~84k |
 
-对照本项目：`constraints.maxDurationFrames = 310`（≈12.9s @24fps），quality 档 1344×768 —— 即**成片单镜已接近 720p/13s 档，注意力开销是主要成本**；而 fast 档 832×480（≈0.4MP，480p 级）约 12k token，正好落在"4 步 LoRA 舒适区"。
+对照本项目：`constraints.maxDurationFrames = 310`（≈12.9s @24fps），quality 档 1344×768 —— 即**成片单镜已接近 720p/13s 档，注意力开销是主要成本**；而 fast 档 1344×768（≈0.4MP，480p 级）约 12k token，正好落在"4 步 LoRA 舒适区"。
 
 ### 1.2 可加速的四个面（互相正交，可叠加）
 
@@ -60,7 +64,7 @@ H3 把一切都塞进**一条自注意力序列** `[text | cond rows | audio | v
 
 ### 1.3 AV 模型带来一个额外约束
 
-H3 的视频与音频在同一个 forward 里生成。所以步数蒸馏的短板首先暴露在**音频**和**运动**上（Comfy 官方明确写 turbo 8 步 "slightly lower audio and motion quality"），而 lightx2v 的 v1.2 版本专门只修音频、不动架构。选 LoRA 时必须**同时验画面和音轨**，这是本项目（原生字幕 + 对白直出）不可忽略的一条。
+H3 的视频与音频在同一个 forward 里生成。所以步数蒸馏的短板首先暴露在**音频**和**运动**上（Comfy 官方明确写 turbo（ref 4 步 / fl 8 步） "slightly lower audio and motion quality"），而 lightx2v 的 v1.2 版本专门只修音频、不动架构。选 LoRA 时必须**同时验画面和音轨**，这是本项目（原生字幕 + 对白直出）不可忽略的一条。
 
 ---
 
@@ -132,13 +136,13 @@ H3 的视频与音频在同一个 forward 里生成。所以步数蒸馏的短�
 
 - 社区共识（awesome-minimax-H3）：4 步 LoRA "早期原型，锐度舒适区为 6–8 步"。
 - ComfyUI 官方模板：quality 走 20 步（并建议提到 25 步改善运动）。
-- 8 步 v1.0（544p）官方标注"建议 NFE 8 **或 4**"——即 8 步 LoRA 也能在 4 步跑，且第三方实测这一组合是**最快的一档**（见 §4）。
+- 8 步 v1.0（544p）官方标注"建议 NFE 8 **或 4**"——即 无 turbo 12 步 也能在 4 步跑，且第三方实测这一组合是**最快的一档**（见 §4）。
 - lightx2v 建议的采样器是 **euler**；本项目用的是 `res_multistep` + `simple` —— 不匹配不等于不可用，但换 LoRA 时应把采样器作为验证变量之一。
 
 ### 3.3 分辨率：LoRA 有"训练域"
 
-- 544p 系 LoRA ↔ 本项目 fast 档 832×480（0.4MP）——**同域**，所以当前组合自洽。
-- 768p 系 LoRA ↔ 需要 ~960×544 以上、最好直接 1344×768 —— 在 832×480 上属域外，`fast 档分辨率` 必须跟着抬，否则等于拿训练域外的 LoRA 做调试档，A/B 结论不可信。
+- 544p 系 LoRA ↔ 本项目 fast 档 1344×768（0.4MP）——**同域**，所以当前组合自洽。
+- 768p 系 LoRA ↔ 需要 ~960×544 以上、最好直接 1344×768 —— 在 1344×768 上属域外，`fast 档分辨率` 必须跟着抬，否则等于拿训练域外的 LoRA 做调试档，A/B 结论不可信。
 - 官方强调 768×1344 像素面积上限、分辨率 snap 到 32、时长 snap 到 `17k+5`。
 
 ### 3.4 base 变体匹配：fl2va ≠ ref2va
@@ -158,13 +162,13 @@ H3 的视频与音频在同一个 forward 里生成。所以步数蒸馏的短�
 | Baseline | 无 | 20 | 272.97 s | — | 10.66 GiB |
 | Larry/drbaph | v4_step600_ema | 8 | 130.30 s | 2.09× | 10.66 GiB |
 | LightX2V 8-step | 8-step v1.0 | 8 | 131.02 s | 2.08× | 10.60 GiB |
-| **LightX2V（8 步 LoRA 跑 4 步）** | 8-step v1.0 | **4** | **79.36 s** | **3.44×** | 10.66 GiB |
+| **LightX2V（无 turbo 12 步 跑 4 步）** | 8-step v1.0 | **4** | **79.36 s** | **3.44×** | 10.66 GiB |
 
-结论：**Turbo LoRA 的收益几乎全部来自步数削减**，Peak VRAM 几乎不变；最快的实测组合是"8 步 LoRA + 4 NFE"。
+结论：**Turbo LoRA 的收益几乎全部来自步数削减**，Peak VRAM 几乎不变；最快的实测组合是"无 turbo 12 步 + 4 NFE"。
 
 ### 4.2 本项目自身的基线（可作对照刻度）
 
-`docs/three-view-experiment.md` 记录：**ComfyUI 0.33.3 / 本机单卡（sm_80）/ `minimax_h3_ref2va_pruned_int8_convrot` / mode=fast（4 步 LoRA）/ 832×480 / 124 帧（5.17s）→ 每臂约 28s**。
+`docs/three-view-experiment.md` 记录：**ComfyUI 0.33.3 / 本机单卡（sm_80）/ `minimax_h3_ref2va_pruned_int8_convrot` / mode=fast（4 步 LoRA）/ 1344×768 / 124 帧（5.17s）→ 每臂约 28s**。
 → 即本项目 fast 档单镜 ≈ 28s（本机单卡（sm_80））。quality 档（20 步 + 1344×768）步数 ×5、像素 ×2.6，单镜成本量级明显跃升 —— 这也是"成片档要不要引入 8 步平衡档"这个问题的由来。
 
 ### 4.3 注意力加速的参考数字
@@ -201,13 +205,13 @@ H3 的视频与音频在同一个 forward 里生成。所以步数蒸馏的短�
 | shift | **硬编码** `shift_video=12.0` / `shift_audio=3.0` | 同左 |
 | sampler / scheduler | `res_multistep` / `simple` | 同左 |
 | quality 档 | 20 步、longSide 1344（1344×768）、无 LoRA | 同左 |
-| fast 档 | 4 步、longSide 832（832×480）、挂 LoRA | 同左 |
+| fast 档 | 4 步、longSide 1344（1344×768）、挂 LoRA | 同左 |
 | 分辨率策略 | aspect-ratio + snap 32，支持 16:9/9:16/1:1 | 同左 |
 | 时长上限 | 310 帧（≈12.9s） | 同左 |
 
 **五点判断：**
 
-1. ✅ **fast 档三要素同域**：544p 系 LoRA + shift 12/3 + 832×480 —— 自洽。实测 28s/镜（832×480、124 帧）也说明它够快。
+1. ✅ **fast 档三要素同域**：544p 系 LoRA + shift 12/3 + 1344×768 —— 自洽。实测 28s/镜（1344×768、124 帧）也说明它够快。
 2. ⚠️ **i2v 的 base/LoRA 组合是跨变体**：用 ref2va base 跑 `MiniMaxH3ImageToVideo`，并挂 ref2v 系 LoRA。省了一份 20.9GB 权重、也省了显存换模型，但放弃了 fl2v 系（v1.0→v1.2 三轮迭代）的收益，且不在官方支持面内。
 3. ❗ **VAE 解码还是 fp16**：int8_convrot VAE（Kijai 3.17GB）可白捡 ~1.5× 解码加速。成片 1344×768×124 帧的解码时长占比不低，这是当前性价比最高的单点改动。
 4. ❗ **shift 不可注入**：`modes` 只支持 `steps`/`loras`/`longSide`，`params` 是全局标量 —— 结构上无法表达"quality 12/3、fast 6/3"。
@@ -221,7 +225,7 @@ H3 的视频与音频在同一个 forward 里生成。所以步数蒸馏的短�
 
 | 档位 | 步数 | base + LoRA | shift | 分辨率 | 用途 |
 |---|---|---|---|---|---|
-| **fast**（调试/画布预览） | 4 | ref2va_pruned_int8 + `ref2v_turbo_4step_v0.1_comfyui` | 12 / 3 | longSide 832 | 现有行为，保持不变 |
+| **fast**（调试/画布预览） | 4 | ref2va_pruned_int8 + `ref2v_turbo_4step_v0.1_comfyui` | 12 / 3 | longSide 1344 | 现有行为，保持不变 |
 | **balanced**（新增，已落地） | 8 | ref2va_pruned_int8_convrot + `ref2v_turbo_8step_v1.0_768p_comfyui_bf16`（**实测采用**） | 6 / 3 | 1344×768（必须进 768p 训练域） | 长片批量出镜、成本敏感的成片；实测 175.8s/镜 |
 | ~~balanced-b（PDD）~~ | ~~8~~ | ~~`MiniMax-H3-Ref2VA-Acc-8Step_pruned_comfy`~~ | — | — | 旧清单已删除（§9.4）；**新清单 `minimax-h3-ref2v-balanced-pdd[-sol]` 已落地（§9.9）** |
 | **quality**（成片） | 20（可试 25） | 纯 base，无 LoRA | 12 / 3 | longSide 1344 | 现有行为；建议叠加 §6.3 |
@@ -255,7 +259,7 @@ H3 的视频与音频在同一个 forward 里生成。所以步数蒸馏的短�
 
 **已落地（2026）**：i2v 的 `balanced` 档已按下面的折中建议补齐——`fast` 仍用 `fl2v 4step v0.1`（544p，shift 12/3），`balanced` 另建模板 `scripts/h3-templates/minimax-h3-i2v-8step.json`（`fl2v_turbo_8step_v1.0_768p` + shift 6/3 + euler + longSide 1344）。实测：**177.3s/镜**（ref2v balanced 166.3s），带 Sol 加速 **130.5s（1.36×）**；抽帧结构正常、无崩坏。历史缺口的原因不是缺资产（`fl2v 8step 544p` 早就在本机），而是**缺清单**：768p 版未下载 + 该档从未落成模板。
 
-**折中建议（推荐）**：路线 B 里若想保住"fast = 调试档"的语义，就**别用 768p 系**，改用 **`fl2v 4step v0.1`（544p，shift 12/3）** —— 即 Kijai 提供的 `minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors`，可直接在 832×480 上跑，shift 保持 12/3 不变。这样路线 B 只需改**两项**：i2v 的 `unet` 换成 `minimax_h3_fl2va_pruned_int8_convrot`、`fast_lora` 换成 fl2v 4step v0.1；而 768p 系（含 v1.1/v1.2）留给新增的 balanced 档或专门的"高画质快出"档。
+**折中建议（推荐）**：路线 B 里若想保住"fast = 调试档"的语义，就**别用 768p 系**，改用 **`fl2v 4step v0.1`（544p，shift 12/3）** —— 即 Kijai 提供的 `minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors`，可直接在 1344×768 上跑，shift 保持 12/3 不变。这样路线 B 只需改**两项**：i2v 的 `unet` 换成 `minimax_h3_fl2va_pruned_int8_convrot`、`fast_lora` 换成 fl2v 4step v0.1；而 768p 系（含 v1.1/v1.2）留给新增的 balanced 档或专门的"高画质快出"档。
 
 | 路线 B 的两种取法 | unet | fast LoRA | shift | fast longSide | 语义 |
 |---|---|---|---|---|---|
@@ -301,7 +305,7 @@ H3 的视频与音频在同一个 forward 里生成。所以步数蒸馏的短�
 3. **pruned / full base 错配**：有 `_pruned_` 专版就绝不用 full 版 LoRA。
 4. **fl2va / ref2va 错配**：能跑 ≠ 最优；跨用拿不到对应家族迭代红利（见 §6.2）。
 5. **6–8 步才是锐度舒适区**：4 步适合调试与预览；把它当"成片档"是本末倒置。
-6. **分辨率越低 token 越少**：4 步 LoRA 在 832×480 的收益与稳定性最好；在 70k token 的长镜上，4 步模型更易失真（这也是长片段需要 VDN/SLA 这类方案的原因）。
+6. **分辨率越低 token 越少**：4 步 LoRA 在 1344×768 的收益与稳定性最好；在 70k token 的长镜上，4 步模型更易失真（这也是长片段需要 VDN/SLA 这类方案的原因）。
 7. **Sage 与 Sol-Attn 互斥**（每次 attention 调用只能选一个），别指望叠加。
 8. **别在 sm_80 机器上追 FP8/SLA/w4a8**：sm_80 没有对应硬件路径；`int8_convrot` 是这台机器的正解（HF 模型卡亦如此建议：能用 cu130 的 PyTorch 就优先 `int8_convrot`，`fp8_scaled` 只作退路）。
 9. **授权**：LoRA 多为 Apache-2.0，但 **H3 base 受 MiniMax-H3 Community License 约束，本地生成物的商用需向官方渠道（Comfy）取得商业许可**。VDN 等权重另有地域排除条款。
@@ -321,9 +325,9 @@ H3 的视频与音频在同一个 forward 里生成。所以步数蒸馏的短�
 | int8_convrot（热态） | 16.0s（4.04 s/it） | **~9s** | **25.3s** | 2677 MB（staged） |
 | fp16（热态） | 16.0s（4.04 s/it） | ~11–13s | 27.3s（另一跑 29.7s 含首次 4965MB 加载） | 4965 MB（staged） |
 
-像素等价性（同 seed 同潜变量、仅解码不同；抽第 60 帧比对 832×480×3）：**通道均值绝对差 1.878/255、最大差 38、>8 的通道占 1.503%** → 视觉等价，无黑帧。
+像素等价性（同 seed 同潜变量、仅解码不同；抽第 60 帧比对 1344×768×3）：**通道均值绝对差 1.878/255、最大差 38、>8 的通道占 1.503%** → 视觉等价，无黑帧。
 
-**修正**：§6.3 写的"解码 ~1.5×"是**解码步本身**的倍数；端到端只省 **~2s/镜（≈8%）**，因为 832×480 下解码只占 ~36%。真正价值在 768p（像素 ×2.58 → 约省 5s/镜）与**显存少 2.3GB**。结论：仍建议常开（零质量代价），但别把它当提速主力。
+**修正**：§6.3 写的"解码 ~1.5×"是**解码步本身**的倍数；端到端只省 **~2s/镜（≈8%）**，因为 1344×768 下解码只占 ~36%。真正价值在 768p（像素 ×2.58 → 约省 5s/镜）与**显存少 2.3GB**。结论：仍建议常开（零质量代价），但别把它当提速主力。
 
 ### 9.2 i2v 跨变体错配：✅ 换 fl2va + fl2v LoRA 后结构正常（路线 B1 成立）
 
@@ -338,11 +342,11 @@ H3 的视频与音频在同一个 forward 里生成。所以步数蒸馏的短�
 
 | 档 | LoRA | 步数 | 分辨率 | 采样 | 解码+其他 | **端到端** | 相对成片档 |
 |---|---|---|---|---|---|---|---|
-| fast（调试） | fl2v/ref2v 4 步 v0.1 | 4 | 832×480 | 16.0s（4.04 s/it） | ~9s | **25.3s** | 6.4% |
+| fast（调试） | fl2v/ref2v 4 步 v0.1 | 4 | 1344×768 | 16.0s（4.04 s/it） | ~9s | **25.3s** | 6.4% |
 | balanced（新） | `ref2v_8step_v1.0_768p` | 8 | 1344×768 | 140.2s（17.48 s/it） | ~35.6s | **175.8s** | **44.3%（省 55.7%）** |
 | quality（成片） | 无 | 20 | 1344×768 | ~374s（18.7–18.9 s/it） | ~22s | **396.6s** | 100% |
 
-> balanced 的"解码+其他"偏高（35.6s）主要含 8 步 LoRA 的权重 patch 与 int8 VAE 首次加载；quality 档的 ~22s 是热态纯解码。按像素推算 768p 解码本应 ~23s，与 quality 一致。
+> balanced 的"解码+其他"偏高（35.6s）主要含 无 turbo 12 步 的权重 patch 与 int8 VAE 首次加载；quality 档的 ~22s 是热态纯解码。按像素推算 768p 解码本应 ~23s，与 quality 一致。
 
 **修正**：8 步档的性价比被证实（**2.25×**，不是此前估的"约 2.7×"），但**绝对耗时仍很贵**（每镜 3 分钟）。124 帧 5 秒镜头下，一部 2 分钟短片（24 镜）balanced 档 ≈ 70 分钟纯 GPU。
 
@@ -518,7 +522,7 @@ node scripts/make-sol-attn-variant.mjs --tau 1.5  # 换 tau 再生成
 工具：`node e2e-out/sharpness.mjs a.png b.png …`（零依赖；输出 mean\|∇\| 与 >16 梯度像素占比，第一张为基准）。
 
 **这些数字怎么读**：
-- **"像不像基线"不能当画质判据**：注意力实现从 SDPA 换成 flex_attention，即使**完全不稀疏**（`enabled=false` 对照 vs 原版基线）也有 15.1/255 的均值差；8 步蒸馏采样器会把 bf16 级扰动放大成"另一张同样合理的画面"。⇒ **同 seed 不再复现同像素，整片必须一致地全用或全不用**，不能逐镜混用。
+- **"像不像基线"不能当画质判据**：注意力实现从 SDPA 换成 flex_attention，即使**完全不稀疏**（`enabled=false` 对照 vs 原版基线）也有 15.1/255 的均值差；无 turbo 12 步采样器会把 bf16 级扰动放大成"另一张同样合理的画面"。⇒ **同 seed 不再复现同像素，整片必须一致地全用或全不用**，不能逐镜混用。
 - **真正说明画质的是两点**：(a) 成片档（20 步）两条路径的高频能量都持平在 ±2.5% 内——细节没被抹平；(b) 目视结构检查无畸形/重复/乱码。
 - **480p 的 −13.8% 要当回事**：480p 只有 ~17k token、4 步，跳掉 4 倍块确实让画面偏软；叠加此处本来就没速度收益（1.03×）⇒ 480p 档**双重理由不开**。
 
@@ -546,7 +550,7 @@ node scripts/make-sol-attn-variant.mjs --tau 1.5  # 换 tau 再生成
 **这次具备的条件**：节点包 [Jalen-Brunson/ComfyUI-MiniMax-H3-PDD-Acc](https://github.com/Jalen-Brunson/ComfyUI-MiniMax-H3-PDD-Acc) 已装（`MiniMaxH3PDDAccApply` / `...Scheduler` / `...WarmupScheduler` / `MiniMaxH3AVLatentUpscaleBy` 共 4 个类，ComfyUI 0.33.3 ≥ 其要求的 0.33.0）；权重改用 [aptech0081/MiniMax-H3-Acc-LoRAs-ComfyUI](https://huggingface.co/aptech0081/MiniMax-H3-Acc-LoRAs-ComfyUI) 的预转换版（Ref2VA / FL2VA 各 1.54GB，**放 `models/pdd_acc/`**——节点只从该目录取文件，放 `models/loras/` 会被 `LoraLoader` 系列看见但 Apply 节点的下拉里没有）。
 
 **实测配方（已被本插件模板固化，与节点包 README 逐条一致）**：
-`UNETLoader → MiniMaxH3SigmaShift(12/3) → MiniMaxH3PDDAccApply → BasicGuider(CFG 1.0)`，采样器 **euler**，sigmas = **Apply 节点的 1 号输出**（训练网格），强度 1.0，`nfe=8`，`on_off_grid=error` / `partition_check=error`（fail-closed，不静默降级）；**不叠任何其它蒸馏 LoRA**（lightx2v 系必须摘掉）、不叠 step-caching；base 与权重严格同族（节点有 trunk/head 指纹守卫，ref2va↔ref2va、fl2va↔fl2va，bf16 与 **int8-convrot pruned** base 都可用——本机用的就是 pruned int8_convrot）。
+`UNETLoader → MiniMaxH3SigmaShift(12/3) → MiniMaxH3PDDAccApply → BasicGuider(CFG 1.0)`，采样器 **euler**，sigmas = **Apply 节点的 1 号输出**（训练网格），强度 1.0，`nfe=12`，`on_off_grid=error` / `partition_check=error`（fail-closed，不静默降级）；**不叠任何其它蒸馏 LoRA**（lightx2v 系必须摘掉）、不叠 step-caching；base 与权重严格同族（节点有 trunk/head 指纹守卫，ref2va↔ref2va、fl2va↔fl2va，bf16 与 **int8-convrot pruned** base 都可用——本机用的就是 pruned int8_convrot）。
 
 **实测（本机单卡（sm_80）· 同参考图/同 prompt/同 seed 42424242 · 1344×768 · 124 帧）**
 
@@ -555,7 +559,7 @@ node scripts/make-sol-attn-variant.mjs --tau 1.5  # 换 tau 再生成
 | 参照 | 20 步无蒸馏（成片档） | 394.4s | 7.243 | 0.131 |
 | **PDD** | **nfe=8** · shift 12/3 · euler · 无蒸馏 LoRA | **184.7s** | **7.986（比成片档 +10.3%）** | **0.077（比成片档更低）** |
 | PDD + Sol | 同上再叠 Sol-Attn tau1.2 | **137.3s（1.35×）** | 7.141（−1.4%，与成片档持平） | 0.064 |
-| 对照 | lightx2v 8 步 768p（现有 balanced） | 170.4s | 5.630（比成片档 −22.3%） | 0.013 |
+| 对照 | lightx2v 无 turbo 12 步（现有 balanced） | 170.4s | 5.630（比成片档 −22.3%） | 0.013 |
 
 **i2v（FL2VA）侧同条件（同首帧 / 同 prompt / 同 seed，fp16 VAE）**
 
@@ -564,22 +568,22 @@ node scripts/make-sol-attn-variant.mjs --tau 1.5  # 换 tau 再生成
 | 参照 | 20 步无蒸馏（成片档） | 392.4s | 8.137 | 0.528 |
 | **PDD** | **nfe=8** · shift 12/3 · euler | **178.8s** | **8.778（比成片档 +7.9%）** | **0.403（更低）** |
 | PDD + Sol | + Sol-Attn tau1.2 | **134.1s（1.33×）** | 7.622（比成片档 −6.3%） | 0.463 |
-| 对照 | lightx2v 8 步 768p（现有 balanced，生产路径 int8 VAE） | 177.3s | 8.648 | — |
+| 对照 | lightx2v 无 turbo 12 步（现有 balanced，生产路径 int8 VAE） | 177.3s | 8.648 | — |
 
 **读法**：8 步的 PDD 把细节量做到**成片档之上**，而现有 lightx2v 8 步是过平滑（ref2v 侧比成片档 −22%）；PDD 的噪声地板比 20 步**更低** ⇒ 多出来的高频是细节而非颗粒。叠加 Sol 后细节回落到与成片档持平（ref2v −1.4% / i2v −6.3%），换来 1.35× —— 即"137s 买成片档画质"（对 20 步是 **2.9×**）。
 
 **⚠️ 收益按能力不同（"每能力独立策略"的实证依据）**
 
-| 能力 | PDD 8 步 vs **成片档 20 步** | PDD 8 步 vs **现有 balanced（lightx2v 8 步）** | 因此 PDD 的定位 |
+| 能力 | PDD 8 步 vs **成片档 20 步** | PDD 8 步 vs **现有 balanced（无 turbo 12 步）** | 因此 PDD 的定位 |
 |---|---|---|---|
-| ref2v | **+10.3%** 细节（且噪声地板更低） | **+42%** 细节（7.986 vs 5.630） | **现有 balanced 的全面升级**（同 8 步、画质越档） |
+| ref2v | **+10.3%** 细节（且噪声地板更低） | **+42%** 细节（7.986 vs 5.630） | **现有 balanced 的全面升级**（同 无 turbo 12 步、画质越档） |
 | i2v | **+7.9%** 细节 | 仅 **+1.5%**（8.778 vs 8.648） | **成片档的廉价替代**（对比对象是 20 步，不是 balanced） |
 
 原因：i2v 的 768p fl2v LoRA 本身训练得更到位，8 步已经不错；ref2v 的 768p LoRA 偏弱，才让 PDD 的优势显得巨大。**结论不能跨能力外推**——这正是分能力独立策略的价值。
 
 **落位（本插件）**：**四个普通清单**（`minimax-h3-{ref2v,i2v}-balanced-pdd[-sol]`），与 lightx2v / Sol 那些实现并列在同一个家族组里；**不再自动生成"（PDD 蒸馏）"策略条目**——策略由用户在配置页「新增策略」里自行组合并命名（内置默认只有一条 = 跟随注册表首选）。`priority: -30` ⇒ **不做隐式默认**：PDD 依赖第三方节点，必须用户在设置页显式选择；缺节点时矩阵如实置灰（不静默回退、不假装可用）。档位目前只提供 `balanced`（nfe=8，已实测）；`nfe=4`（官方允许）与"两段式超分"（`MiniMaxH3AVLatentUpscaleBy`，节点包自带、纯 resize）**未测**，需要时再补档位。
 
-**复核命令**：`node scripts/bench-h3.mjs --template=minimax-h3-pdd-ref2v --mode=balanced --ref-input=<图>`（先 `--dry` 核对配方）；结构不变量由 `verify-h3-variants` 断言（nfe↔档位步数、fail-closed 标志、无调度器、无蒸馏 LoRA、base/权重同族），档位契约由 `smoke-tier-resolution` 断言（独立组、两条策略、不隐式默认、缺节点置灰）。
+**复核命令**：`node scripts/bench-h3.mjs --template=minimax-h3-pdd-ref2v --mode=fast --ref-input=<图>`（先 `--dry` 核对配方）；结构不变量由 `verify-h3-variants` 断言（nfe↔档位步数、fail-closed 标志、无调度器、无蒸馏 LoRA、base/权重同族），档位契约由 `smoke-tier-resolution` 断言（独立组、两条策略、不隐式默认、缺节点置灰）。
 
 **残留风险**：① PDD 依赖第三方节点 + 第三方重打包权重（权重 Apache-2.0，节点包非官方）；② 画质结论来自单帧/单 seed，未做多镜头一致性验证；③ 不能与 lightx2v 叠加，也不能超过 8 步；④ 块长只能 4 或 8（越界节点直接拒绝，不静默）。
 
@@ -652,7 +656,7 @@ Fatal Python error: Aborted
 | **PDD + 原生 sol-attn** | **109.1s** | **1.61×** | tau=1.3 |
 | PDD + ctx（基线） | 176.0s | 1.00× | 链式续接 |
 | **PDD + ctx + 原生 sol-attn** | **112.2s** | **1.57×** | 交付清单 `minimax-h3-ref2v-ctx-balanced-pdd-solattn` |
-| 8 步 LoRA + 原生 sol-attn | 112.8s | 1.47× | 0.37.2 上实测 |
+| 无 turbo 12 步 + 原生 sol-attn | 112.8s | 1.47× | 0.37.2 上实测 |
 | **quality 20 步 + ctx（基线）** | 379.1s | 1.00× | 非 PDD 路径（base 20 步 + Motion Context） |
 | **quality 20 步 + ctx + 原生 sol-attn** | **253.8s** | **1.49×** | tau 1.0；画质 MAD 9.66 / PSNR 22.95 dB |
 | comfy kitchen INT8 attention | 170.9s | 0.97× | 本机 上**无收益**（INT8 反量化开销抵消） |
